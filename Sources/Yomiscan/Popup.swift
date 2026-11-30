@@ -1,0 +1,124 @@
+import AppKit
+import WebKit
+import YomiCore
+
+/// What the popup shows: a rendered page, and the scanned text's rect in CG global coordinates.
+struct PopupContent {
+    let html: String
+    let anchor: CGRect
+}
+
+private let popupSize = NSSize(width: 420, height: 300)
+
+/// 6 pt below `anchor`, flipped above when it does not fit, clamped into `visible`. Cocoa coordinates.
+func popupFrame(below anchor: NSRect, in visible: NSRect) -> NSRect {
+    var y = anchor.minY - 6 - popupSize.height
+    if y < visible.minY { y = anchor.maxY + 6 }
+    return NSRect(x: min(max(anchor.minX, visible.minX), visible.maxX - popupSize.width),
+                  y: min(max(y, visible.minY), visible.maxY - popupSize.height),
+                  width: popupSize.width, height: popupSize.height)
+}
+
+/// A borderless panel refuses key status by default. Key status lets the user select and copy text.
+private final class PopupPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+/// The lookup popup and the highlight over the matched text.
+@MainActor
+final class Popup: NSObject, WKNavigationDelegate {
+    private let lookup: Lookup
+    private let panel = PopupPanel(contentRect: NSRect(origin: .zero, size: popupSize),
+                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    private let highlight = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    private let web: WKWebView
+    private var loadedHTML: String?
+
+    init(lookup: Lookup) {
+        self.lookup = lookup
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        web = WKWebView(frame: NSRect(origin: .zero, size: popupSize), configuration: config)
+        super.init()
+        web.navigationDelegate = self
+        web.autoresizingMask = [.width, .height]
+
+        let box = NSView(frame: web.frame)
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 8
+        box.layer?.masksToBounds = true
+        box.addSubview(web)
+        panel.contentView = box
+        panel.level = .popUpMenu
+        panel.hasShadow = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+
+        let mark = NSView()
+        mark.wantsLayer = true
+        mark.layer?.borderWidth = 1.5
+        mark.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        mark.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+        mark.layer?.cornerRadius = 3
+        highlight.contentView = mark
+        highlight.ignoresMouseEvents = true
+        highlight.isOpaque = false
+        highlight.backgroundColor = .clear
+        highlight.hasShadow = false
+        highlight.level = .popUpMenu
+        highlight.collectionBehavior = panel.collectionBehavior
+    }
+
+    /// nil hides the popup and the highlight, like Yomitan when the scan finds nothing.
+    func show(_ content: PopupContent?) {
+        guard let content else { return hide() }
+        let anchor = cocoaRect(fromCG: content.anchor)
+        highlight.setFrame(anchor.insetBy(dx: -2, dy: -2), display: true)
+        highlight.orderFrontRegardless()
+        let center = NSPoint(x: anchor.midX, y: anchor.midY)
+        let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.screens[0]
+        panel.setFrame(popupFrame(below: anchor, in: screen.visibleFrame), display: false)
+        load(content.html)
+        panel.orderFrontRegardless()
+    }
+
+    func hide() {
+        panel.orderOut(nil)
+        highlight.orderOut(nil)
+        loadedHTML = nil
+    }
+
+    func contains(_ cocoaPoint: NSPoint) -> Bool { panel.isVisible && panel.frame.contains(cocoaPoint) }
+
+    /// Skips identical pages, so moving within one word does not reload and flicker.
+    private func load(_ html: String) {
+        guard html != loadedHTML else { return }
+        loadedHTML = html
+        web.loadHTMLString(html, baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url
+        // loadHTMLString with a nil base URL loads about:blank. That is the only navigation we allow.
+        if url?.scheme == "about", action.navigationType == .other { return decisionHandler(.allow) }
+        decisionHandler(.cancel)
+        guard let url, url.scheme == "yomiscan", url.host == "lookup",
+              let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value
+        else { return }
+        Task {
+            do {
+                load(try await lookup.lookup(q).map { Renderer.html($0) } ?? Renderer.html(message: noDictionaryMessage))
+            } catch {
+                load(Renderer.html(message: "Lookup failed: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    /// The shadow follows the rounded content, so recompute it once the page draws.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        panel.invalidateShadow()
+    }
+}

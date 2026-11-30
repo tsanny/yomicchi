@@ -1,0 +1,120 @@
+import CoreGraphics
+import Vision
+
+/// One recognized line in CG global coordinates, with one rect per Character of `text`.
+struct OCRLine {
+    let text: String
+    let charRects: [CGRect]
+}
+
+/// One way to read text around a point: which screen region to capture and which engine reads it.
+struct ScanAttempt {
+    let name: String
+    let region: (CGPoint) -> CGRect
+    let recognize: (CGImage, CGRect) async throws -> [OCRLine]
+}
+
+// ponytail: fixed region sizes fit UI and body text. Big manga text needs larger or font-adaptive regions.
+let scanAttempts = [
+    ScanAttempt(name: "horizontal", region: { CGRect(x: $0.x - 250, y: $0.y - 50, width: 800, height: 100) },
+                recognize: recognizeHorizontal),
+    ScanAttempt(name: "vertical", region: { CGRect(x: $0.x - 120, y: $0.y - 150, width: 240, height: 700) },
+                recognize: recognizeVertical),
+]
+
+// Scanner geometry is CG global: points, origin at the top-left of the primary display, y down.
+// These three functions are the only conversions in or out of it.
+
+/// Maps a Vision normalized box (origin bottom-left) into capture rect `r`.
+func globalRect(_ b: CGRect, in r: CGRect) -> CGRect {
+    CGRect(x: r.minX + b.minX * r.width, y: r.minY + (1 - b.maxY) * r.height,
+           width: b.width * r.width, height: b.height * r.height)
+}
+
+private var primaryHeight: CGFloat { CGDisplayBounds(CGMainDisplayID()).height }
+
+/// A Cocoa screen point (origin bottom-left), such as `NSEvent.mouseLocation`.
+func cgPoint(fromCocoa p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: primaryHeight - p.y) }
+
+/// A Cocoa window frame for a CG global rect.
+func cocoaRect(fromCG r: CGRect) -> CGRect { CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height) }
+
+/// A character Vision gives no box for gets `.null`, so indices stay aligned with `text`.
+private func ocrLine(_ text: String, in r: CGRect, box: (Range<String.Index>) -> CGRect?) -> OCRLine {
+    OCRLine(text: text, charRects: text.indices.map { i in
+        box(i..<text.index(after: i)).map { globalRect($0, in: r) } ?? .null
+    })
+}
+
+/// Horizontal Japanese. `.fast` returns nothing for Japanese, and vertical text returns nothing here.
+func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] {
+    let req = VNRecognizeTextRequest()
+    req.recognitionLevel = .accurate
+    req.recognitionLanguages = ["ja-JP"]
+    req.usesLanguageCorrection = false
+    try VNImageRequestHandler(cgImage: image).perform([req])
+    return (req.results ?? []).compactMap { obs in
+        obs.topCandidates(1).first.map { c in ocrLine(c.string, in: r) { try? c.boundingBox(for: $0)?.boundingBox } }
+    }
+}
+
+/// Vertical Japanese columns. Slower (0.4 to 1.1 s), so it runs only when the horizontal pass misses.
+func recognizeVertical(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] {
+    var req = RecognizeTextRequest()
+    req.recognitionLanguages = [Locale.Language(identifier: "ja-JP")]
+    req.usesLanguageCorrection = false
+    return try await req.perform(on: image).compactMap { obs in
+        obs.topCandidates(1).first.map { c in ocrLine(c.string, in: r) { c.boundingBox(for: $0)?.boundingBox.cgRect } }
+    }
+}
+
+/// The first recognition loads the model (about 860 ms), so run one at launch. A blank image is enough.
+func warmUpOCR() async {
+    let size = CGRect(x: 0, y: 0, width: 64, height: 32)
+    let ctx = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    ctx?.setFillColor(gray: 1, alpha: 1)
+    ctx?.fill(size)
+    guard let image = ctx?.makeImage() else { return }
+    for attempt in scanAttempts { _ = try? await attempt.recognize(image, size) }
+}
+
+/// The character under the cursor, in its line.
+struct ScanHit {
+    let line: OCRLine
+    let index: Int
+
+    /// The line from the hit character to its end. The translator caps it at 16.
+    var lookupText: String { String(line.text.dropFirst(index)) }
+
+    func highlight(_ length: Int) -> CGRect {
+        line.charRects[index..<min(index + length, line.charRects.count)].reduce(.null) { $0.union($1) }
+    }
+}
+
+/// The character whose rect, inflated by 2 pt, contains `p`. The nearest center wins when several do.
+func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
+    var best: (hit: ScanHit, distance: CGFloat)?
+    for line in lines {
+        for (i, r) in line.charRects.enumerated() where r.insetBy(dx: -2, dy: -2).contains(p) {
+            let d = hypot(r.midX - p.x, r.midY - p.y)
+            if d < best?.distance ?? .infinity { best = (ScanHit(line: line, index: i), d) }
+        }
+    }
+    return best?.hit
+}
+
+/// Tries `scanAttempts` in order and stops at the first one with a character under `p`.
+/// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
+func scan(at p: CGPoint, within bounds: CGRect,
+          capture: (CGRect) async throws -> CGImage,
+          trace: (ScanAttempt, CGRect, [OCRLine]) -> Void = { _, _, _ in }) async throws -> ScanHit? {
+    for attempt in scanAttempts {
+        let region = attempt.region(p).intersection(bounds).integral
+        guard !region.isEmpty else { continue }
+        let lines = try await attempt.recognize(try await capture(region), region)
+        trace(attempt, region, lines)
+        if let hit = hitTest(lines, at: p) { return hit }
+    }
+    return nil
+}
