@@ -21,6 +21,22 @@ public struct Cloze: Sendable, Equatable {
     }
 
     public var sentence: String { prefix + body + suffix }
+
+    private static let terminators: Set<Character> = ["。", "！", "？", "!", "?"]
+
+    /// The sentence of `line` around `length` Characters at `index`: from after the last 。！？ before the match
+    /// to the first one after it, which is kept.
+    /// ponytail: OCR gives one line at a time, so a sentence that wraps onto the next line is cut at the line end.
+    public init(line: String, index: Int, length: Int) {
+        let chars = Array(line)
+        let index = min(max(index, 0), chars.count)
+        var start = index
+        while start > 0 && !Cloze.terminators.contains(chars[start - 1]) { start -= 1 }
+        var end = min(index + max(length, 0), chars.count)
+        while end < chars.count && !Cloze.terminators.contains(chars[end]) { end += 1 }
+        if end < chars.count { end += 1 }
+        self.init(text: String(chars[start..<end]), offset: index - start, length: length)
+    }
 }
 
 /// Everything one note is rendered from.

@@ -81,6 +81,11 @@ extension SelfTest {
                                                             dictionaries: ["JMdict (English)"]).joined(separator: ","),
               "pitch-accent-positions,single-glossary-x")
 
+        let line = Cloze(line: "前の文。彼女は猫を飼っている！次の文", index: 7, length: 1)
+        check("sentence cut at 。！？", "\(line.prefix)|\(line.body)|\(line.suffix)", "彼女は|猫|を飼っている！")
+        let open = Cloze(line: "文の途中で切れた行", index: 0, length: 1)
+        check("sentence to line ends", "\(open.prefix)|\(open.body)|\(open.suffix)", "|文|の途中で切れた行")
+
         let lapis = AnkiMarkers.defaultFields(for: ["Expression", "MainDefinition", "Sentence", "SentenceFurigana", "IsClickCard", "Picture"],
                                               dictionaries: ["JMdict [2026-11-29]"])
         check("lapis mapping", lapis.map { "\($0.name)=\($0.template)" }.joined(separator: "|"),
