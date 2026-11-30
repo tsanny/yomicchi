@@ -100,7 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finishImport(_ failure: Error?) {
         setImportStatus(nil)
         Task { await lookup.reset() }
-        if let failure { NSAlert(error: failure).runModal() }
+        guard let failure else { return }
+        NSApp.activate()
+        NSAlert(error: failure).runModal()
     }
 
     private func setImportStatus(_ status: String?) {
