@@ -24,6 +24,7 @@ private struct TermRow {
     let rules: String
     let score: Int64
     let glossary: String
+    let termTags: String
 }
 
 /// One row matched to the scanned text, before grouping by headword.
@@ -81,7 +82,7 @@ extension Translator {
             candidatesByText[c.deinflectedText, default: []].append(i)
         }
 
-        let (rows, titles) = try store.withDB { db in (try fetchTerms(db, texts), try fetchTitles(db)) }
+        let (rows, dictionaries) = try store.withDB { db in (try fetchTerms(db, texts), try fetchDictionaries(db)) }
 
         // findTermsBulk: per text, term matches then reading matches, each row only for the first text that
         // finds it. Then _matchEntriesToDeinflections applies the part-of-speech filter.
@@ -137,7 +138,11 @@ extension Translator {
             .sorted(by: GroupedEntry.ranksBefore)
             .prefix(maxResults)
 
-        let frequencies = try store.withDB { db in try fetchFrequencies(db, Array(Set(grouped.map(\.term))), titles) }
+        let tagNames = grouped.flatMap(\.rows).flatMap { ($0.defTags + " " + $0.termTags).split(separator: " ").map(String.init) }
+        let (frequencies, tagMeta) = try store.withDB { db in
+            (try fetchFrequencies(db, Array(Set(grouped.map(\.term))), dictionaries), try fetchTagMeta(db, Array(Set(tagNames))))
+        }
+        let redundant = Dictionary(uniqueKeysWithValues: grouped.flatMap { redundantTags($0.unsortedRows, tagMeta) })
         let result = grouped.map { g in
             var inflections: [[String]] = []
             for chain in g.inflections {
@@ -146,10 +151,13 @@ extension Translator {
             }
             return TermEntry(
                 term: g.term, reading: g.reading, matchedText: g.matchedText, inflections: inflections,
-                definitions: g.rows.map {
-                    Definition(dictionary: titles[$0.dict] ?? "", tags: $0.defTags.split(separator: " ").map(String.init), glossaryJSON: $0.glossary)
+                definitions: g.rows.map { row in
+                    Definition(dictionary: dictionaries[row.dict]?.title ?? "",
+                               tags: sortedTags(row.defTags.split(separator: " ").map { (row.dict, String($0)) }, tagMeta),
+                               glossaryJSON: row.glossary, redundantTags: redundant[row.id] ?? [])
                 },
-                frequencies: frequencies[g.term, default: []].filter { $0.reading == nil || $0.reading == g.reading }.map(\.frequency))
+                frequencies: frequencies[g.term, default: []].filter { $0.reading == nil || $0.reading == g.reading }.map(\.frequency),
+                termTags: sortedTags(g.unsortedRows.flatMap { row in row.termTags.split(separator: " ").map { (row.dict, String($0)) } }, tagMeta))
         }
         return LookupResult(entries: result, matchLength: result.first?.matchedText.count ?? 0)
     }
@@ -167,6 +175,8 @@ private struct GroupedEntry {
     let dictionaryIndex: Int64
     let score: Int64
     let rows: [TermRow]
+    /// Rows in match order, before the definition sort. Yomitan flags redundant tags in this order.
+    let unsortedRows: [TermRow]
     let order: Int
 
     init(_ entries: [RowEntry], order: Int) {
@@ -183,6 +193,7 @@ private struct GroupedEntry {
         exactMatch = entries.contains { $0.deinflectedText == $0.row.term } ? 1 : 0
         dictionaryIndex = entries.map(\.row.dict).min()!
         score = entries.map(\.row.score).max()!
+        unsortedRows = entries.map(\.row)
         // _sortTermDictionaryEntryDefinitions: dictionary order, then score, then original order.
         rows = entries.map(\.row).enumerated().sorted {
             ($0.element.dict, -$0.element.score, $0.offset) < ($1.element.dict, -$1.element.score, $1.offset)
@@ -211,7 +222,7 @@ private func jsonArray(_ strings: [String]) throws -> String {
 
 private func fetchTerms(_ db: SQLiteDB, _ texts: [String]) throws -> [TermRow] {
     let st = try db.prepare("""
-        SELECT id, dict, term, reading, def_tags, rules, score, glossary FROM terms
+        SELECT id, dict, term, reading, def_tags, rules, score, glossary, term_tags FROM terms
         WHERE term IN (SELECT value FROM json_each(?1)) OR reading IN (SELECT value FROM json_each(?1))
         ORDER BY id
         """)
@@ -219,20 +230,75 @@ private func fetchTerms(_ db: SQLiteDB, _ texts: [String]) throws -> [TermRow] {
     var rows: [TermRow] = []
     while try st.step() {
         rows.append(TermRow(id: st.int(0), dict: st.int(1), term: st.text(2), reading: st.text(3),
-                            defTags: st.text(4), rules: st.text(5), score: st.int(6), glossary: st.text(7)))
+                            defTags: st.text(4), rules: st.text(5), score: st.int(6), glossary: st.text(7), termTags: st.text(8)))
     }
     return rows
 }
 
-private func fetchTitles(_ db: SQLiteDB) throws -> [Int64: String] {
-    let st = try db.prepare("SELECT id, title FROM dictionaries")
-    var titles: [Int64: String] = [:]
-    while try st.step() { titles[st.int(0)] = st.text(1) }
-    return titles
+private func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: (title: String, frequencyMode: String?)] {
+    let st = try db.prepare("SELECT id, title, frequency_mode FROM dictionaries")
+    var out: [Int64: (title: String, frequencyMode: String?)] = [:]
+    while try st.step() {
+        let mode = st.text(2)
+        out[st.int(0)] = (st.text(1), mode.isEmpty ? nil : mode)
+    }
+    return out
+}
+
+private struct TagMeta {
+    let category: String
+    let order: Int64
+}
+
+/// Tag bank rows for `names`, keyed by dictionary and name.
+private func fetchTagMeta(_ db: SQLiteDB, _ names: [String]) throws -> [String: TagMeta] {
+    let st = try db.prepare("SELECT dict, name, category, sort_order FROM tags WHERE name IN (SELECT value FROM json_each(?1))")
+    st.bind(1, try jsonArray(names))
+    var out: [String: TagMeta] = [:]
+    while try st.step() { out["\(st.int(0))\u{0}\(st.text(1))"] = TagMeta(category: st.text(2), order: st.int(3)) }
+    return out
+}
+
+private let tagLocale = Locale(identifier: "en_US")
+
+/// Yomitan's _groupTags order: tag bank order, then name. Duplicates dropped; unknown tags have order 0.
+private func sortedTags(_ tags: [(dict: Int64, name: String)], _ meta: [String: TagMeta]) -> [String] {
+    var seen = Set<String>()
+    var keyed: [(name: String, order: Int64)] = []
+    for tag in tags where !tag.name.isEmpty && seen.insert(tag.name).inserted {
+        keyed.append((tag.name, meta["\(tag.dict)\u{0}\(tag.name)"]?.order ?? 0))
+    }
+    keyed.sort { a, b in
+        if a.order != b.order { return a.order < b.order }
+        return a.name.compare(b.name, locale: tagLocale) == .orderedAscending
+    }
+    return keyed.map(\.name)
+}
+
+/// Yomitan's _flagRedundantDefinitionTags: a definition whose part-of-speech tags equal the previous
+/// definition's from the same dictionary has them flagged.
+private func redundantTags(_ rows: [TermRow], _ meta: [String: TagMeta]) -> [(Int64, Set<String>)] {
+    var lastDict: Int64?
+    var lastPartOfSpeech: [String]?
+    var out: [(Int64, Set<String>)] = []
+    for row in rows {
+        let partOfSpeech = row.defTags.split(separator: " ").map(String.init)
+            .filter { meta["\(row.dict)\u{0}\($0)"]?.category == "partOfSpeech" }.sorted()
+        if lastDict != row.dict {
+            lastDict = row.dict
+            lastPartOfSpeech = nil
+        }
+        if lastPartOfSpeech == partOfSpeech {
+            out.append((row.id, Set(partOfSpeech)))
+        } else {
+            lastPartOfSpeech = partOfSpeech
+        }
+    }
+    return out
 }
 
 /// Frequency rows by term, in dictionary order. `reading` is nil when the row applies to every reading.
-private func fetchFrequencies(_ db: SQLiteDB, _ terms: [String], _ titles: [Int64: String]) throws -> [String: [(reading: String?, frequency: Frequency)]] {
+private func fetchFrequencies(_ db: SQLiteDB, _ terms: [String], _ dictionaries: [Int64: (title: String, frequencyMode: String?)]) throws -> [String: [(reading: String?, frequency: Frequency)]] {
     let st = try db.prepare("""
         SELECT dict, term, data FROM term_meta
         WHERE mode = 'freq' AND term IN (SELECT value FROM json_each(?1))
@@ -244,10 +310,20 @@ private func fetchFrequencies(_ db: SQLiteDB, _ terms: [String], _ titles: [Int6
         guard let data = try? JSONSerialization.jsonObject(with: Data(st.text(2).utf8), options: .fragmentsAllowed) else { continue }
         let object = data as? [String: Any]
         let reading = object?["reading"] as? String
-        guard let display = frequencyDisplay(reading == nil ? data : object?["frequency"] as Any) else { continue }
-        out[st.text(1), default: []].append((reading, Frequency(dictionary: titles[st.int(0)] ?? "", display: display)))
+        let frequency = reading == nil ? data : object?["frequency"] as Any
+        guard let display = frequencyDisplay(frequency) else { continue }
+        let dictionary = dictionaries[st.int(0)]
+        out[st.text(1), default: []].append((reading, Frequency(dictionary: dictionary?.title ?? "", display: display,
+                                                                 value: frequencyValue(frequency), mode: dictionary?.frequencyMode)))
     }
     return out
+}
+
+/// The number in a number, a numeric string, or {value}. 0 when there is none.
+private func frequencyValue(_ value: Any) -> Double {
+    if let n = value as? NSNumber { return n.doubleValue }
+    if let s = value as? String { return Double(s) ?? 0 }
+    return (value as? [String: Any])?["value"].map(frequencyValue) ?? 0
 }
 
 /// displayValue ?? value, for a number, a string, or {value, displayValue}.

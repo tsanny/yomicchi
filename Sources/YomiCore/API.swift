@@ -13,14 +13,21 @@ public struct DictionaryInfo: Sendable, Equatable {
 /// A glossary entry from one dictionary for one headword.
 public struct Definition: Sendable {
     public var dictionary: String
+    /// Sorted like Yomitan: by the dictionary's tag order, then by name.
     public var tags: [String]
     /// Raw Yomitan glossary array (JSON text): strings, {type:"text"}, {type:"structured-content"}, {type:"image"}.
     public var glossaryJSON: String
+    /// Part-of-speech tags that repeat the previous definition's from the same dictionary (Yomitan's `redundant`).
+    public var redundantTags: Set<String> = []
 }
 
 public struct Frequency: Sendable {
     public var dictionary: String
     public var display: String
+    /// The numeric value, for the harmonic and average frequency markers.
+    public var value: Double = 0
+    /// The dictionary's frequencyMode: "rank-based", "occurrence-based" or nil.
+    public var mode: String? = nil
 }
 
 /// One headword (term + reading) found for the scanned text, with definitions merged across dictionaries.
@@ -33,6 +40,8 @@ public struct TermEntry: Sendable {
     public var inflections: [[String]]
     public var definitions: [Definition]
     public var frequencies: [Frequency]
+    /// Headword tags (such as ★ for common words), sorted like `Definition.tags`.
+    public var termTags: [String] = []
 }
 
 public struct LookupResult: Sendable {
