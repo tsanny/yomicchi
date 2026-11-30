@@ -100,6 +100,6 @@ public final class Translator: @unchecked Sendable {
 
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
-    public static func html(_ result: LookupResult) -> String { fatalError("unimplemented") }
-    public static func html(message: String) -> String { fatalError("unimplemented") }
+    public static func html(_ result: LookupResult) -> String { resultPage(result) }
+    public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }
