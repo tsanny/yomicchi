@@ -22,11 +22,22 @@ let scanAttempts = [
                 recognize: recognizeVertical),
 ]
 
-/// Maps a Vision normalized box (origin bottom-left) into capture rect `r` (CG global, y down).
+// Scanner geometry is CG global: points, origin at the top-left of the primary display, y down.
+// These three functions are the only conversions in or out of it.
+
+/// Maps a Vision normalized box (origin bottom-left) into capture rect `r`.
 func globalRect(_ b: CGRect, in r: CGRect) -> CGRect {
     CGRect(x: r.minX + b.minX * r.width, y: r.minY + (1 - b.maxY) * r.height,
            width: b.width * r.width, height: b.height * r.height)
 }
+
+private var primaryHeight: CGFloat { CGDisplayBounds(CGMainDisplayID()).height }
+
+/// A Cocoa screen point (origin bottom-left), such as `NSEvent.mouseLocation`.
+func cgPoint(fromCocoa p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: primaryHeight - p.y) }
+
+/// A Cocoa window frame for a CG global rect.
+func cocoaRect(fromCG r: CGRect) -> CGRect { CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height) }
 
 /// A character Vision gives no box for gets `.null`, so indices stay aligned with `text`.
 private func ocrLine(_ text: String, in r: CGRect, box: (Range<String.Index>) -> CGRect?) -> OCRLine {

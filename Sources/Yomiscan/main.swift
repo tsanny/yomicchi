@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import ImageIO
 
 private func fmt(_ r: CGRect) -> String {
@@ -67,6 +67,10 @@ private func selfTest() {
     precondition(hitTest([line], at: CGPoint(x: -1.5, y: 10))?.index == 0)
     precondition(hitTest([line], at: CGPoint(x: 43, y: 10)) == nil)
     precondition(ScanHit(line: line, index: 0).highlight(5) == CGRect(x: 0, y: 0, width: 40, height: 20))
+    let visible = NSRect(x: 0, y: 0, width: 1000, height: 800)
+    precondition(popupFrame(below: NSRect(x: 100, y: 500, width: 50, height: 20), in: visible).origin == NSPoint(x: 100, y: 194))
+    precondition(popupFrame(below: NSRect(x: 100, y: 100, width: 50, height: 20), in: visible).origin == NSPoint(x: 100, y: 126))
+    precondition(popupFrame(below: NSRect(x: 900, y: 500, width: 50, height: 20), in: visible).origin.x == 580)
     print("selftest ok")
 }
 
