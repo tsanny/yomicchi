@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import YomiCore
 
 private func fmt(_ r: CGRect) -> String {
     r.isNull ? "-" : "\(Int(r.minX.rounded())),\(Int(r.minY.rounded())) \(Int(r.width.rounded()))x\(Int(r.height.rounded()))"
@@ -12,17 +13,40 @@ private func printLines(_ lines: [OCRLine]) {
     }
 }
 
-/// `--ocr <image.png> [x y] [--lookup]`: runs the scan attempts on an image file.
-/// Image pixel space stands in for a capture rect at origin 0,0 and scale 1.
+private func describe(_ states: [AnkiButtonState]?) -> String {
+    guard let states else { return "no buttons (Anki not set up or not reachable)" }
+    return states.map { state in
+        switch state {
+        case .add: "＋"
+        case .added: "✓"
+        case .error(let message): "error(\(message))"
+        }
+    }.joined(separator: " ")
+}
+
+/// `--ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]`:
+/// runs the scan attempts on an image file. Image pixel space stands in for a capture rect at origin 0,0 and scale 1.
+/// `--anki-add` adds the top entry the way the popup's ＋ does, with the hit's crop as the screenshot.
+/// `--anki-view` then opens it the way ✓ does.
 private func runOCRCommand(_ args: [String]) async {
-    let withLookup = args.contains("--lookup")
-    let rest = args.filter { $0 != "--lookup" }
+    var flags = Set<String>(), values: [String: String] = [:], rest: [String] = []
+    var it = args.makeIterator()
+    while let arg = it.next() {
+        if ["--title", "--anki-settings", "--popup-html"].contains(arg) {
+            values[arg] = it.next() ?? ""
+        } else if arg.hasPrefix("--") {
+            flags.insert(arg)
+        } else {
+            rest.append(arg)
+        }
+    }
+    let withLookup = flags.contains("--lookup")
     guard let path = rest.first,
           let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
           rest.count == 1 || rest.count == 3
     else {
-        print("usage: Yomiscan --ocr <image.png> [x y] [--lookup]")
+        print("usage: Yomiscan --ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]")
         exit(2)
     }
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -38,7 +62,11 @@ private func runOCRCommand(_ args: [String]) async {
         }
         let p = CGPoint(x: x, y: y)
         var start = ContinuousClock.now
-        let hit = try await scan(at: p, within: bounds, capture: { image.cropping(to: $0)! }) { attempt, region, lines in
+        var captured: CGImage?
+        let hit = try await scan(at: p, within: bounds, capture: { region in
+            captured = image.cropping(to: region)
+            return captured!
+        }) { attempt, region, lines in
             let found = hitTest(lines, at: p) != nil
             print("attempt \(attempt.name) region \(fmt(region)): \(lines.count) lines, \(found ? "hit" : "no hit"), \(ContinuousClock.now - start)")
             printLines(lines)
@@ -48,9 +76,36 @@ private func runOCRCommand(_ args: [String]) async {
         print("hit: \(Array(hit.line.text)[hit.index]) at index \(hit.index) of \"\(hit.line.text)\"")
         print("lookup text: \(hit.lookupText)")
         guard withLookup else { return }
-        guard let result = try await Lookup().lookup(hit.lookupText) else { return print("no dictionaries imported") }
+        let lookup = Lookup()
+        guard let result = try await lookup.lookup(hit.lookupText) else { return print("no dictionaries imported") }
         print("matchLength: \(result.matchLength), highlight: \(fmt(hit.highlight(result.matchLength)))")
         for e in result.entries.prefix(5) { print("  \(e.term) [\(e.reading)] from \(e.matchedText) \(e.inflections)") }
+        guard flags.contains("--anki-add"), let entry = result.entries.first else { return }
+        let settings = try AnkiSettings.load(from: ankiSettingsURL)
+        guard settings.isConfigured else { return print("anki: not set up in \(ankiSettingsURL.path)") }
+        let scanContext = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: values["--title"] ?? "")
+        print("anki: \(settings.server), deck \(settings.deck), note type \(settings.model)")
+        print("anki buttons before: \(describe(Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)))")
+        do {
+            let id = try Mining.add(entry, query: hit.lookupText, scan: scanContext, settings: settings, translator: await lookup.currentTranslator())
+            print("anki: added note \(id) for \(entry.term)")
+        } catch {
+            print("anki: add failed: \(error.localizedDescription)")
+        }
+        if flags.contains("--anki-view") {
+            do {
+                try Mining.view(entry, query: hit.lookupText, scan: scanContext, settings: settings)
+                print("anki: opened \(entry.term) in the browser")
+            } catch {
+                print("anki: view failed: \(error.localizedDescription)")
+            }
+        }
+        let after = Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)
+        print("anki buttons after: \(describe(after))")
+        if let out = values["--popup-html"] {
+            try Renderer.html(result, anki: after).write(toFile: out, atomically: true, encoding: .utf8)
+            print("popup page: \(out)")
+        }
     } catch {
         print("error: \(error)")
         exit(1)
@@ -83,6 +138,15 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+case "--settings-snapshot":
+    guard CommandLine.arguments.count >= 3 else {
+        print("usage: Yomiscan --settings-snapshot <out.png> [--anki-settings anki.json]")
+        exit(2)
+    }
+    MainActor.assumeIsolated {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        AnkiSettingsWindow.snapshot(to: CommandLine.arguments[2])
+    }
 default:
     MainActor.assumeIsolated {
         let app = NSApplication.shared

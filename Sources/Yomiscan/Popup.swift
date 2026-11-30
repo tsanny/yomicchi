@@ -3,9 +3,14 @@ import WebKit
 import YomiCore
 
 /// What the popup shows: a rendered page, and the scanned text's rect in CG global coordinates.
-struct PopupContent {
+struct PopupContent: Sendable {
     let html: String
     let anchor: CGRect
+    /// The lookup behind the page and where it came from, for the Anki buttons. nil for messages.
+    var result: LookupResult? = nil
+    var query = ""
+    var scan: ScanContext? = nil
+    var states: [AnkiButtonState]? = nil
 }
 
 private let popupSize = NSSize(width: 420, height: 300)
@@ -33,6 +38,9 @@ final class Popup: NSObject, WKNavigationDelegate {
     private let highlight = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
     private let web: WKWebView
     private var loadedHTML: String?
+    private var current: PopupContent?
+    /// Bumped whenever the page changes, so a slow Anki reply for an older page is dropped.
+    private var generation = 0
 
     init(lookup: Lookup) {
         self.lookup = lookup
@@ -74,6 +82,8 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// nil hides the popup and the highlight, like Yomitan when the scan finds nothing.
     func show(_ content: PopupContent?) {
         guard let content else { return hide() }
+        current = content
+        generation += 1
         let anchor = cocoaRect(fromCG: content.anchor)
         highlight.setFrame(anchor.insetBy(dx: -2, dy: -2), display: true)
         highlight.orderFrontRegardless()
@@ -88,6 +98,8 @@ final class Popup: NSObject, WKNavigationDelegate {
         panel.orderOut(nil)
         highlight.orderOut(nil)
         loadedHTML = nil
+        current = nil
+        generation += 1
     }
 
     func contains(_ cocoaPoint: NSPoint) -> Bool { panel.isVisible && panel.frame.contains(cocoaPoint) }
@@ -105,15 +117,64 @@ final class Popup: NSObject, WKNavigationDelegate {
         // loadHTMLString with a nil base URL loads about:blank. That is the only navigation we allow.
         if url?.scheme == "about", action.navigationType == .other { return decisionHandler(.allow) }
         decisionHandler(.cancel)
-        guard let url, url.scheme == "yomiscan", url.host == "lookup",
-              let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value
-        else { return }
+        guard let url, url.scheme == "yomiscan" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch url.host {
+        case "lookup":
+            if let q = items.first(where: { $0.name == "q" })?.value { lookUp(q) }
+        case "anki":
+            if let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) { anki(url.path, entry: entry) }
+        default:
+            break
+        }
+    }
+
+    /// A lookup link: the new page replaces the old one in place.
+    private func lookUp(_ q: String) {
         Task {
+            var content: PopupContent
             do {
-                load(try await lookup.lookup(q).map { Renderer.html($0) } ?? Renderer.html(message: noDictionaryMessage))
+                if let result = try await lookup.lookup(q) {
+                    let settings = loadAnkiSettings()
+                    let states = await Task.detached { Mining.states(result, query: q, scan: nil, settings: settings) }.value
+                    content = PopupContent(html: Renderer.html(result, anki: states), anchor: .null, result: result, query: q, states: states)
+                } else {
+                    content = PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: .null)
+                }
             } catch {
-                load(Renderer.html(message: "Lookup failed: \(error.localizedDescription)"))
+                content = PopupContent(html: Renderer.html(message: "Lookup failed: \(error.localizedDescription)"), anchor: .null)
             }
+            current = content
+            generation += 1
+            load(content.html)
+        }
+    }
+
+    /// ＋ adds the entry as a note, ✓ shows its notes in Anki's browser. The button then shows the outcome.
+    /// ponytail: the reload scrolls the page back to the top; restore the offset if long pages make that hurt.
+    private func anki(_ action: String, entry index: Int) {
+        guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
+        let entry = result.entries[index]
+        let page = generation
+        let settings = loadAnkiSettings()
+        Task {
+            let translator = await lookup.currentTranslator()
+            let state: AnkiButtonState? = await Task.detached {
+                do {
+                    if action == "/view" {
+                        try Mining.view(entry, query: content.query, scan: content.scan, settings: settings)
+                        return nil
+                    }
+                    let id = try Mining.add(entry, query: content.query, scan: content.scan, settings: settings, translator: translator)
+                    return .added(noteIDs: [id])
+                } catch {
+                    return .error(error.localizedDescription)
+                }
+            }.value
+            guard let state, page == generation, var states = current?.states, states.indices.contains(index) else { return }
+            states[index] = state
+            current?.states = states
+            load(Renderer.html(result, anki: states))
         }
     }
 

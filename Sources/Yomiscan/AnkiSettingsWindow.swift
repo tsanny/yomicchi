@@ -1,0 +1,216 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import YomiCore
+
+/// The settings being edited, plus what AnkiConnect reported. All AnkiConnect calls run off the main thread.
+@MainActor
+final class AnkiSettingsModel: ObservableObject {
+    @Published var settings: AnkiSettings
+    @Published var status = "Not connected"
+    @Published var connected = false
+    @Published var decks: [String] = []
+    @Published var models: [String] = []
+    @Published var message = ""
+    /// Imported term dictionaries, for single-glossary-<dictionary> markers. The first is the primary one.
+    let dictionaries: [String]
+
+    init() {
+        settings = loadAnkiSettings()
+        dictionaries = (try? DictionaryStore(url: DictionaryStore.defaultURL).dictionaries().filter { $0.termCount > 0 }.map(\.title)) ?? []
+    }
+
+    private func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async -> Result<T, Error> {
+        await Task.detached { Result { try work() } }.value
+    }
+
+    /// Reads the version, decks and note types, then puts the fields in the note type's order.
+    func connect() {
+        let settings = settings
+        status = "Connecting…"
+        Task {
+            switch await background({ () -> (Int, [String], [String]) in
+                let anki = try AnkiConnect(settings)
+                return (try anki.version(), try anki.deckNames(), try anki.modelNames())
+            }) {
+            case .success(let (version, decks, models)):
+                status = "Connected to AnkiConnect version \(version)"
+                connected = true
+                self.decks = decks
+                self.models = models
+                if !settings.model.isEmpty { loadFields(reset: false) }
+            case .failure(let error):
+                status = error.localizedDescription
+                connected = false
+            }
+        }
+    }
+
+    /// A new note type gets the default mapping. Otherwise the fields follow the note type, keeping their templates.
+    func loadFields(reset: Bool) {
+        let settings = settings
+        Task {
+            guard case .success(let names) = await background({ try AnkiConnect(settings).modelFieldNames(settings.model) }) else { return }
+            let defaults = AnkiMarkers.defaultFields(for: names, dictionaries: dictionaries)
+            if reset {
+                self.settings.fields = defaults
+            } else {
+                let templates = Dictionary(self.settings.fields.map { ($0.name, $0.template) }, uniquingKeysWith: { a, _ in a })
+                self.settings.fields = names.map { AnkiSettings.Field(name: $0, template: templates[$0] ?? "") }
+            }
+        }
+    }
+
+    func pickModel(_ model: String) {
+        guard model != settings.model else { return }
+        settings.model = model
+        loadFields(reset: true)
+    }
+
+    func importYomitan() {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.message = "Choose a Yomitan settings export (Settings > Backup > Export Settings)."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            settings = try AnkiSettings.importYomitan(Data(contentsOf: url))
+            message = "Imported \(url.lastPathComponent). Check it, then Save."
+            connect()
+        } catch {
+            message = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    func save() {
+        do {
+            try settings.save(to: ankiSettingsURL)
+            message = "Saved"
+        } catch {
+            message = "Save failed: \(error.localizedDescription)"
+        }
+    }
+}
+
+struct AnkiSettingsView: View {
+    @ObservedObject var model: AnkiSettingsModel
+
+    /// The choices plus the current value, so a deck or type Anki did not list still shows.
+    private func choices(_ list: [String], _ current: String) -> [String] {
+        current.isEmpty || list.contains(current) ? list : [current] + list
+    }
+
+    private var tags: Binding<String> {
+        Binding(get: { model.settings.tags.joined(separator: " ") },
+                set: { model.settings.tags = $0.split(separator: " ").map(String.init) })
+    }
+
+    private var audioSources: Binding<String> {
+        Binding(get: { model.settings.audioSources.joined(separator: "\n") },
+                set: { model.settings.audioSources = $0.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section("AnkiConnect") {
+                    TextField("Server", text: $model.settings.server)
+                    SecureField("API key", text: $model.settings.apiKey)
+                    HStack {
+                        Text(model.status).foregroundStyle(model.connected ? Color.secondary : Color.red).lineLimit(2)
+                        Spacer()
+                        Button("Connect") { model.connect() }
+                    }
+                }
+                Section("Note") {
+                    Picker("Deck", selection: $model.settings.deck) {
+                        Text("None").tag("")
+                        ForEach(choices(model.decks, model.settings.deck), id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("Note type", selection: Binding(get: { model.settings.model }, set: { model.pickModel($0) })) {
+                        Text("None").tag("")
+                        ForEach(choices(model.models, model.settings.model), id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Tags", text: tags, prompt: Text("Separated by spaces"))
+                    Picker("Duplicates", selection: $model.settings.duplicateScope) {
+                        Text("Collection").tag(DuplicateScope.collection)
+                        Text("Deck").tag(DuplicateScope.deck)
+                        Text("Deck root").tag(DuplicateScope.deckRoot)
+                    }
+                    Toggle("Compact glossary tags", isOn: $model.settings.compactTags)
+                }
+                Section("Fields") {
+                    if model.settings.fields.isEmpty {
+                        Text("Connect and choose a note type.").foregroundStyle(.secondary)
+                    }
+                    ForEach($model.settings.fields, id: \.name) { $field in
+                        VStack(alignment: .leading, spacing: 2) {
+                            TextField(field.name, text: $field.template)
+                            let unsupported = AnkiMarkers.unsupportedMarkers(in: field.template, dictionaries: model.dictionaries)
+                            if !unsupported.isEmpty {
+                                Text("Renders empty: " + unsupported.map { "{\($0)}" }.joined(separator: " "))
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+                Section("Audio") {
+                    TextField("Custom JSON sources", text: audioSources, prompt: Text("One URL per line, with {term} and {reading}"), axis: .vertical)
+                        .lineLimit(2...4)
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Button("Import Yomitan Settings…") { model.importYomitan() }
+                Spacer()
+                Text(model.message).foregroundStyle(.secondary)
+                Button("Save") { model.save() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 520, minHeight: 560)
+    }
+}
+
+/// The Anki Settings… window. One instance, kept while the app runs.
+@MainActor
+enum AnkiSettingsWindow {
+    private static var window: NSWindow?
+
+    private static func make() -> NSWindow {
+        let model = AnkiSettingsModel()
+        let window = NSWindow(contentViewController: NSHostingController(rootView: AnkiSettingsView(model: model)))
+        window.title = "Anki Settings"
+        window.styleMask = [.titled, .closable, .resizable]
+        window.setContentSize(NSSize(width: 560, height: 720))
+        window.isReleasedWhenClosed = false
+        model.connect()
+        return window
+    }
+
+    static func show() {
+        let window = window ?? make()
+        self.window = window
+        NSApp.activate()
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// `--settings-snapshot`: draws the window offscreen after AnkiConnect answers, and writes a PNG.
+    static func snapshot(to path: String) {
+        let window = make()
+        window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        window.orderBack(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 2))
+        guard let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            print("snapshot failed: no view")
+            exit(1)
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]), (try? png.write(to: URL(fileURLWithPath: path))) != nil else {
+            print("snapshot failed: cannot write \(path)")
+            exit(1)
+        }
+        print("wrote \(path) (\(rep.pixelsWide)x\(rep.pixelsHigh))")
+    }
+}

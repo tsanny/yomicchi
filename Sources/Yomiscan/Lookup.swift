@@ -18,4 +18,7 @@ actor Lookup {
         }
         return try translator?.lookup(text)
     }
+
+    /// The Translator of the last lookup, for sentence furigana in notes. Safe to use from other threads.
+    func currentTranslator() -> Translator? { translator }
 }

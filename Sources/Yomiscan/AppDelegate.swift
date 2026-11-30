@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = modifier == .current ? .on : .off
         }
         menu.addItem(withTitle: "Scan Modifier", action: nil, keyEquivalent: "").submenu = modifiers
+        menu.addItem(withTitle: "Anki Settings…", action: #selector(openAnkiSettings), keyEquivalent: "").target = self
         if !granted {
             menu.addItem(withTitle: "Grant Screen Recording…", action: #selector(grantScreenRecording), keyEquivalent: "").target = self
         }
@@ -115,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ScanModifier.current = modifier
         }
     }
+
+    @objc private func openAnkiSettings() { AnkiSettingsWindow.show() }
 
     @objc private func grantScreenRecording() {
         CGRequestScreenCaptureAccess()

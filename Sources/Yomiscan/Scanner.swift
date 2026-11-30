@@ -94,14 +94,21 @@ final class Scanner {
         guard CGGetDisplaysWithPoint(p, 1, &display, &count) == .success, count == 1 else { return nil }
         let id = display
         do {
-            guard let hit = try await scan(at: p, within: CGDisplayBounds(id),
-                                           capture: { try await capturer.capture($0, display: id) })
-            else { return nil }
+            var captured: CGImage?
+            guard let hit = try await scan(at: p, within: CGDisplayBounds(id), capture: {
+                let image = try await capturer.capture($0, display: id)
+                captured = image
+                return image
+            }) else { return nil }
             guard let result = try await lookup.lookup(hit.lookupText) else {
                 return PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: hit.highlight(1))
             }
             guard result.matchLength > 0 else { return nil }
-            return PopupContent(html: Renderer.html(result), anchor: hit.highlight(result.matchLength))
+            let scan = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: documentTitle(at: p))
+            // Bounded by AnkiConnect's 1 s timeout; a refused connection on localhost returns at once.
+            let states = Mining.states(result, query: hit.lookupText, scan: scan, settings: loadAnkiSettings())
+            return PopupContent(html: Renderer.html(result, anki: states), anchor: hit.highlight(result.matchLength),
+                                result: result, query: hit.lookupText, scan: scan, states: states)
         } catch {
             NSLog("Yomiscan: scan failed: %@", "\(error)" as NSString)
             return nil
