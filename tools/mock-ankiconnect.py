@@ -38,7 +38,8 @@ opts = args.parse_args()
 if opts.port == 8765:
     raise SystemExit("refusing port 8765: that is where a real AnkiConnect listens")
 
-lock = threading.Lock()
+lock = threading.Lock()  # notes and media
+log_lock = threading.Lock()  # separate: storeMediaFile by URL fetches from this server while holding `lock`
 notes = []  # {id, deck, model, fields, tags}
 media = {}  # filename -> size
 
@@ -139,7 +140,7 @@ def run(action, params):
 
 
 def log(entry):
-    with lock, open(opts.log, "a") as f:
+    with log_lock, open(opts.log, "a") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 

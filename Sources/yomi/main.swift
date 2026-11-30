@@ -3,10 +3,11 @@ import YomiCore
 
 let usage = """
 usage: yomi import <zip>... [--db <path>]
-       yomi lookup <text> [--db <path>] [--html]
+       yomi lookup <text> [--db <path>] [--html [--anki add,added,error:message,...]]
        yomi selftest [--cases <path>] [--db <path>]
        yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
        yomi anki-import <yomitan-settings.json>
+       yomi anki-defaults --server <url> --deck <deck> --model <note type> [--db <path>]
 """
 
 func fail(_ message: String) -> Never {
@@ -46,13 +47,17 @@ func headline(_ e: TermEntry) -> String {
     return "\(e.term) [\(e.reading)]" + (chains.isEmpty ? "" : " « " + chains.joined(separator: " / ")) + " | matched: \(e.matchedText)"
 }
 
-func lookup(_ text: String, store: DictionaryStore, html: Bool) throws {
+func lookup(_ text: String, store: DictionaryStore, html: Bool, anki: String? = nil) throws {
     let translator = try Translator(store: store)
     let start = ContinuousClock.now
     let result = try translator.lookup(text)
     let elapsed = ms(since: start)
     if html {
-        print(Renderer.html(result))
+        // Anki button states to preview, one per entry: add, added or error:<message>.
+        let states = anki.map { $0.split(separator: ",").map { s -> AnkiButtonState in
+            s == "add" ? .add : s == "added" ? .added(noteIDs: []) : .error(String(s.drop { $0 != ":" }.dropFirst()))
+        } }
+        print(Renderer.html(result, anki: states))
         return
     }
     for e in result.entries {
@@ -144,7 +149,7 @@ func ankiRender(_ sentence: String, offset: Int, title: String, compact: Bool, o
 
 let args = CommandLine.arguments
 guard args.count >= 2 else { fail(usage) }
-let opts = parse(args.dropFirst(2), options: ["db", "cases", "offset", "title", "oracle-input"])
+let opts = parse(args.dropFirst(2), options: ["db", "cases", "offset", "title", "oracle-input", "server", "deck", "model", "anki"])
 let dbURL = opts.values["db"].map { URL(fileURLWithPath: $0) } ?? DictionaryStore.defaultURL
 
 do {
@@ -159,11 +164,22 @@ do {
         }
     case "lookup":
         guard opts.positional.count == 1 else { fail(usage) }
-        try lookup(opts.positional[0], store: DictionaryStore(url: dbURL), html: opts.flags.contains("html"))
+        try lookup(opts.positional[0], store: DictionaryStore(url: dbURL), html: opts.flags.contains("html"), anki: opts.values["anki"])
     case "anki-render":
         guard opts.positional.count == 1, let offset = opts.values["offset"].flatMap(Int.init) else { fail(usage) }
         try ankiRender(opts.positional[0], offset: offset, title: opts.values["title"] ?? "", compact: opts.flags.contains("compact"),
                        oracleInput: opts.values["oracle-input"], store: DictionaryStore(url: dbURL))
+    case "anki-defaults":
+        guard let server = opts.values["server"], let deck = opts.values["deck"], let model = opts.values["model"] else { fail(usage) }
+        var settings = AnkiSettings()
+        settings.server = server
+        settings.deck = deck
+        settings.model = model
+        let dictionaries = try DictionaryStore(url: dbURL).dictionaries().filter { $0.termCount > 0 }.map(\.title)
+        settings.fields = AnkiMarkers.defaultFields(for: try AnkiConnect(settings).modelFieldNames(model), dictionaries: dictionaries)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        print(String(decoding: try encoder.encode(settings), as: UTF8.self))
     case "anki-import":
         guard opts.positional.count == 1 else { fail(usage) }
         let settings = try AnkiSettings.importYomitan(Data(contentsOf: URL(fileURLWithPath: opts.positional[0])))
