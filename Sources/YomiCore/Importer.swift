@@ -39,8 +39,11 @@ private func isFrequency(_ value: Any) -> Bool {
     return isGenericFrequency(value)
 }
 
+/// Called once per row; the pool frees each row's temporaries instead of holding a whole bank's.
 private func json(_ value: Any) throws -> String {
-    String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]), as: UTF8.self)
+    try autoreleasepool {
+        String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]), as: UTF8.self)
+    }
 }
 
 private func readJSON(_ url: URL) throws -> Any {
