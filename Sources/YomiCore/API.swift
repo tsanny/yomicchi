@@ -1,7 +1,7 @@
 import Foundation
 
 // Public contract of YomiCore. The Yomiscan app and the yomi CLI use only these names.
-// Bodies are stubs until the core is implemented; signatures change only by agreement.
+// Signatures change only by agreement.
 
 /// One imported dictionary.
 public struct DictionaryInfo: Sendable, Equatable {
@@ -44,27 +44,62 @@ public struct LookupResult: Sendable {
 /// SQLite-backed store of imported Yomitan dictionaries.
 public final class DictionaryStore: @unchecked Sendable {
     /// ~/Library/Application Support/Yomiscan/dictionaries.sqlite
-    public static var defaultURL: URL { fatalError("unimplemented") }
+    public static var defaultURL: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Yomiscan/dictionaries.sqlite")
+    }
 
-    public init(url: URL) throws { fatalError("unimplemented") }
+    let url: URL
+    private let db: SQLiteDB
+    private let lock = NSLock()
 
-    public func dictionaries() throws -> [DictionaryInfo] { fatalError("unimplemented") }
+    public init(url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        self.url = url
+        db = try SQLiteDB(path: url.path)
+        try db.exec(storeSchema)
+    }
+
+    /// Runs `body` with the shared connection, one caller at a time.
+    func withDB<T>(_ body: (SQLiteDB) throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(db)
+    }
+
+    public func dictionaries() throws -> [DictionaryInfo] {
+        try withDB { db in
+            let st = try db.prepare("SELECT title, revision, term_count FROM dictionaries ORDER BY id")
+            var out: [DictionaryInfo] = []
+            while try st.step() {
+                out.append(DictionaryInfo(title: st.text(0), revision: st.text(1), termCount: Int(st.int(2))))
+            }
+            return out
+        }
+    }
 
     /// Imports a Yomitan dictionary zip. Re-importing the same title replaces it. `progress` gets 0...1.
     @discardableResult
-    public func importDictionary(zip: URL, progress: (Double) -> Void = { _ in }) throws -> DictionaryInfo { fatalError("unimplemented") }
+    public func importDictionary(zip: URL, progress: (Double) -> Void = { _ in }) throws -> DictionaryInfo {
+        try performImport(zip: zip, progress: progress)
+    }
 }
 
 /// Yomitan-style term lookup: substrings longest first, text variants, deinflection, part-of-speech filter, sort, group.
 public final class Translator: @unchecked Sendable {
-    public init(store: DictionaryStore) throws { fatalError("unimplemented") }
+    let store: DictionaryStore
+    let transformer: LanguageTransformer
+
+    public init(store: DictionaryStore) throws {
+        self.store = store
+        transformer = try LanguageTransformer.japanese.get()
+    }
 
     /// `text` is the scanned text starting at the character under the cursor.
-    public func lookup(_ text: String) throws -> LookupResult { fatalError("unimplemented") }
+    public func lookup(_ text: String) throws -> LookupResult { try performLookup(text) }
 }
 
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
-    public static func html(_ result: LookupResult) -> String { fatalError("unimplemented") }
-    public static func html(message: String) -> String { fatalError("unimplemented") }
+    public static func html(_ result: LookupResult) -> String { resultPage(result) }
+    public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }
