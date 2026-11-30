@@ -25,7 +25,7 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
     public var model = ""
     /// In the note type's field order.
     public var fields: [Field] = []
-    public var tags = ["yomiscan"]
+    public var tags = ["yomicchi"]
     public var duplicateScope = DuplicateScope.collection
     /// Yomitan custom-json audio source URLs with {term} and {reading}.
     public var audioSources: [String] = []
@@ -49,7 +49,7 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
         compactTags = try c.decodeIfPresent(Bool.self, forKey: .compactTags) ?? d.compactTags
     }
 
-    /// ~/Library/Application Support/Yomiscan/anki.json
+    /// ~/Library/Application Support/Yomicchi/anki.json
     public static var defaultURL: URL {
         DictionaryStore.defaultURL.deletingLastPathComponent().appendingPathComponent("anki.json")
     }

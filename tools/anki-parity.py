@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares Yomiscan's Anki markers with Yomitan's own renderer for one sentence.
+"""Compares Yomicchi's Anki markers with Yomitan's own renderer for one sentence.
 
 Usage: tools/anki-parity.py <yomitan-checkout> <sentence> <offset> [--title T] [--compact]
 Needs `swift build` (for .build/debug/yomi) and the one-time setup in tools/yomitan-anki-oracle.mjs.
@@ -43,6 +43,6 @@ for marker in sorted(ours):
         print(f"same  {{{marker}}} = {a}")
     else:
         differ += 1
-        print(f"DIFF  {{{marker}}}\n  yomiscan: {a}\n  yomitan:  {b}")
+        print(f"DIFF  {{{marker}}}\n  yomicchi: {a}\n  yomitan:  {b}")
 print(f"{len(ours) - differ}/{len(ours)} markers identical")
 sys.exit(1 if differ else 0)

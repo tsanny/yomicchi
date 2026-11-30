@@ -198,7 +198,7 @@ public struct AnkiConnect: Sendable {
         return URL(string: first, relativeTo: source)?.absoluteURL
     }
 
-    /// yomiscan_<kind>_<hash>.<ext>: the same content (or source URL) gets the same name, so Anki keeps one copy.
+    /// yomicchi_<kind>_<hash>.<ext>: the same content (or source URL) gets the same name, so Anki keeps one copy.
     public static func mediaFileName(_ kind: String, key: String, ext: String) -> String {
         mediaFileName(kind, bytes: Data(key.utf8), ext: ext)
     }
@@ -206,6 +206,6 @@ public struct AnkiConnect: Sendable {
     public static func mediaFileName(_ kind: String, bytes: Data, ext: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325 // FNV-1a
         for byte in bytes { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
-        return "yomiscan_\(kind)_\(String(hash, radix: 16)).\(ext)"
+        return "yomicchi_\(kind)_\(String(hash, radix: 16)).\(ext)"
     }
 }

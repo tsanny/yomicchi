@@ -53,7 +53,7 @@ private func readJSON(_ url: URL) throws -> Any {
 extension DictionaryStore {
     func performImport(zip: URL, progress: (Double) -> Void) throws -> DictionaryInfo {
         let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("yomiscan-import-\(UUID().uuidString)")
+        let dir = fm.temporaryDirectory.appendingPathComponent("yomicchi-import-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: dir) }
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

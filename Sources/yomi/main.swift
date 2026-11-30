@@ -134,8 +134,8 @@ func ankiRender(_ sentence: String, offset: Int, title: String, compact: Bool, o
     let query = String(sentence.dropFirst(offset))
     guard let entry = try translator.lookup(query).entries.first else { fail("no entry for \(query)") }
     let context = NoteContext(entry: entry, cloze: Cloze(text: sentence, offset: offset, length: entry.matchedText.count),
-                              documentTitle: title, searchQuery: query, screenshotFile: "yomiscan_screenshot_x.png",
-                              audioFile: "yomiscan_audio_x.mp3", compactTags: compact, translator: translator)
+                              documentTitle: title, searchQuery: query, screenshotFile: "yomicchi_screenshot_x.png",
+                              audioFile: "yomicchi_audio_x.mp3", compactTags: compact, translator: translator)
     let dictionaries = try store.dictionaries().filter { $0.termCount > 0 }.map(\.title)
     let markers = AnkiMarkers.table.keys.sorted() + dictionaries.map { "single-glossary-\(AnkiMarkers.kebab($0))" }
     var fields: [String: String] = [:]

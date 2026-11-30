@@ -68,7 +68,7 @@ enum Mining {
             do {
                 note.audioFile = try anki.storeAudio(term: entry.term, reading: entry.reading, sources: settings.audioSources)
             } catch {
-                NSLog("Yomiscan: audio failed: %@", error.localizedDescription)
+                NSLog("Yomicchi: audio failed: %@", error.localizedDescription)
             }
         }
         return try anki.addNote(settings.note(note))

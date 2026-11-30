@@ -46,7 +46,7 @@ private func runOCRCommand(_ args: [String]) async {
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
           rest.count == 1 || rest.count == 3
     else {
-        print("usage: Yomiscan --ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]")
+        print("usage: Yomicchi --ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]")
         exit(2)
     }
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -140,7 +140,7 @@ case "--selftest":
     selfTest()
 case "--settings-snapshot":
     guard CommandLine.arguments.count >= 3 else {
-        print("usage: Yomiscan --settings-snapshot <out.png> [--anki-settings anki.json]")
+        print("usage: Yomicchi --settings-snapshot <out.png> [--anki-settings anki.json]")
         exit(2)
     }
     MainActor.assumeIsolated {

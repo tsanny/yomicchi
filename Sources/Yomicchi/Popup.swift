@@ -117,7 +117,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         // loadHTMLString with a nil base URL loads about:blank. That is the only navigation we allow.
         if url?.scheme == "about", action.navigationType == .other { return decisionHandler(.allow) }
         decisionHandler(.cancel)
-        guard let url, url.scheme == "yomiscan" else { return }
+        guard let url, url.scheme == "yomicchi" else { return }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host {
         case "lookup":

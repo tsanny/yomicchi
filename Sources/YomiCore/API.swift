@@ -1,6 +1,6 @@
 import Foundation
 
-// Public contract of YomiCore. The Yomiscan app and the yomi CLI use only these names.
+// Public contract of YomiCore. The Yomicchi app and the yomi CLI use only these names.
 // Signatures change only by agreement.
 
 /// One imported dictionary.
@@ -52,9 +52,9 @@ public struct LookupResult: Sendable {
 
 /// SQLite-backed store of imported Yomitan dictionaries.
 public final class DictionaryStore: @unchecked Sendable {
-    /// ~/Library/Application Support/Yomiscan/dictionaries.sqlite
+    /// ~/Library/Application Support/Yomicchi/dictionaries.sqlite
     public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("Yomiscan/dictionaries.sqlite")
+        URL.applicationSupportDirectory.appendingPathComponent("Yomicchi/dictionaries.sqlite")
     }
 
     let url: URL
@@ -117,7 +117,7 @@ public enum AnkiButtonState: Sendable, Equatable {
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
-    /// With `anki`, each entry gets a ＋ (yomiscan://anki/add?entry=N), ✓ (yomiscan://anki/view?entry=N)
+    /// With `anki`, each entry gets a ＋ (yomicchi://anki/add?entry=N), ✓ (yomicchi://anki/view?entry=N)
     /// or error button. nil shows no buttons.
     public static func html(_ result: LookupResult, anki: [AnkiButtonState]?) -> String { resultPage(result, anki: anki) }
     public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }

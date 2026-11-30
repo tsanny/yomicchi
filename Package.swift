@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Yomiscan",
+    name: "Yomicchi",
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "YomiCore"),
         .executableTarget(name: "yomi", dependencies: ["YomiCore"]),
-        .executableTarget(name: "Yomiscan", dependencies: ["YomiCore"]),
+        .executableTarget(name: "Yomicchi", dependencies: ["YomiCore"]),
     ],
     swiftLanguageModes: [.v5]
 )

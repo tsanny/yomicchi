@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let image = NSImage(systemSymbolName: "character.book.closed.ja", accessibilityDescription: "Yomiscan") {
+        if let image = NSImage(systemSymbolName: "character.book.closed.ja", accessibilityDescription: "Yomicchi") {
             item.button?.image = image
         } else {
             item.button?.title = "読"
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: "Grant Screen Recording…", action: #selector(grantScreenRecording), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Yomiscan", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Yomicchi", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
     @objc private func importDictionaries() {

@@ -75,8 +75,8 @@ extension Renderer {
 
     private static func buttonHTML(_ state: AnkiButtonState?, entry: Int) -> String {
         switch state {
-        case .add: "<a class=\"anki-btn\" href=\"yomiscan://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
-        case .added: "<a class=\"anki-btn added\" href=\"yomiscan://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
+        case .add: "<a class=\"anki-btn\" href=\"yomicchi://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
+        case .added: "<a class=\"anki-btn added\" href=\"yomicchi://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
         case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
         case nil: ""
         }
@@ -188,7 +188,7 @@ extension Renderer {
             out += "</span>" + (external ? "<span style=\"display:none;\"></span>" : "") + "</a>"
         case "a":
             if !anki, let q = internalQuery(href) {
-                out += "<a href=\"yomiscan://lookup?q=\(q)\"\(lang)>"
+                out += "<a href=\"yomicchi://lookup?q=\(q)\"\(lang)>"
                 appendHTML(d["content"], anki: anki, language: language, &out)
                 out += "</a>"
             } else {
@@ -355,7 +355,7 @@ extension SelfTest {
         var failures = ["<script", "<img", "javascript:", "url(", "position:fixed", "onclick", "bad key", "\\72", "<b>"]
             .filter { lower.contains($0) }.map { "let through \($0)" }
         failures += [
-            "href=\"yomiscan://lookup?q=%E9%A3%9F%E3%81%B9%E3%82%8B\"",
+            "href=\"yomicchi://lookup?q=%E9%A3%9F%E3%81%B9%E3%82%8B\"",
             "style=\"color:red;margin-top:0.5em;list-style-type:&#39;➡️ &#39;\"",
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }

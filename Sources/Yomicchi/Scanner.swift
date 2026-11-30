@@ -110,7 +110,7 @@ final class Scanner {
             return PopupContent(html: Renderer.html(result, anki: states), anchor: hit.highlight(result.matchLength),
                                 result: result, query: hit.lookupText, scan: scan, states: states)
         } catch {
-            NSLog("Yomiscan: scan failed: %@", "\(error)" as NSString)
+            NSLog("Yomicchi: scan failed: %@", "\(error)" as NSString)
             return nil
         }
     }
