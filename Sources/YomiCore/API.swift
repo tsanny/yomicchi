@@ -1,7 +1,7 @@
 import Foundation
 
 // Public contract of YomiCore. The Yomiscan app and the yomi CLI use only these names.
-// Bodies are stubs until the core is implemented; signatures change only by agreement.
+// Signatures change only by agreement.
 
 /// One imported dictionary.
 public struct DictionaryInfo: Sendable, Equatable {
