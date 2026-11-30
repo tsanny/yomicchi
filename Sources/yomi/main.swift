@@ -77,6 +77,11 @@ func selftest(casesPath: String, dbURL: URL) throws {
     for f in failures.prefix(10) { print("  FAIL \(f)") }
     ok = ok && failures.isEmpty
 
+    let furigana = try SelfTest.furiganaCases(Data(contentsOf: packageRoot.appendingPathComponent("Tests/ja-furigana-cases.json")))
+    print("furigana: \(furigana.total - furigana.failures.count)/\(furigana.total) passed, \(furigana.failures.count) failed")
+    for f in furigana.failures.prefix(10) { print("  FAIL \(f)") }
+    ok = ok && furigana.failures.isEmpty
+
     let rendererFailures = SelfTest.renderer()
     print("renderer sanitizer: \(rendererFailures.isEmpty ? "ok" : "FAIL")")
     for f in rendererFailures { print("  FAIL \(f)") }
