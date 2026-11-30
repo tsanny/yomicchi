@@ -77,6 +77,11 @@ func selftest(casesPath: String, dbURL: URL) throws {
     for f in failures.prefix(10) { print("  FAIL \(f)") }
     ok = ok && failures.isEmpty
 
+    let rendererFailures = SelfTest.renderer()
+    print("renderer sanitizer: \(rendererFailures.isEmpty ? "ok" : "FAIL")")
+    for f in rendererFailures { print("  FAIL \(f)") }
+    ok = ok && rendererFailures.isEmpty
+
     let store = try DictionaryStore(url: dbURL)
     if try store.dictionaries().contains(where: { $0.title.hasPrefix("JMdict") }) {
         let translator = try Translator(store: store)
