@@ -68,6 +68,17 @@ func recognizeVertical(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] 
     }
 }
 
+/// The first recognition loads the model (about 860 ms), so run one at launch. A blank image is enough.
+func warmUpOCR() async {
+    let size = CGRect(x: 0, y: 0, width: 64, height: 32)
+    let ctx = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    ctx?.setFillColor(gray: 1, alpha: 1)
+    ctx?.fill(size)
+    guard let image = ctx?.makeImage() else { return }
+    for attempt in scanAttempts { _ = try? await attempt.recognize(image, size) }
+}
+
 /// The character under the cursor, in its line.
 struct ScanHit {
     let line: OCRLine
