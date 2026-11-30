@@ -35,6 +35,11 @@ extension Renderer {
     .img{color:var(--muted)}
     a{color:var(--accent);text-decoration:none}
     .msg{display:flex;align-items:center;justify-content:center;min-height:64px;padding:12px;color:var(--muted);text-align:center}
+    .head{position:relative}
+    .head.anki{padding-right:26px}
+    .anki-btn{position:absolute;right:0;top:4px;width:22px;height:22px;line-height:22px;text-align:center;border-radius:5px;font-size:15px;background:var(--chip)}
+    .anki-btn.added{color:#1f9d55}
+    .anki-btn.error{color:#d93025;cursor:help}
     """
 
     static func page(_ body: String) -> String {
@@ -61,16 +66,28 @@ extension Renderer {
         return out
     }
 
-    static func resultPage(_ result: LookupResult) -> String {
+    static func resultPage(_ result: LookupResult, anki: [AnkiButtonState]? = nil) -> String {
         if result.entries.isEmpty { return page("<div class=\"msg\">No results</div>") }
-        return page(result.entries.map(entryHTML).joined())
+        return page(result.entries.enumerated().map { i, e in
+            entryHTML(e, button: anki.map { buttonHTML(i < $0.count ? $0[i] : nil, entry: i) })
+        }.joined())
     }
 
-    private static func entryHTML(_ e: TermEntry) -> String {
+    private static func buttonHTML(_ state: AnkiButtonState?, entry: Int) -> String {
+        switch state {
+        case .add: "<a class=\"anki-btn\" href=\"yomiscan://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
+        case .added: "<a class=\"anki-btn added\" href=\"yomiscan://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
+        case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
+        case nil: ""
+        }
+    }
+
+    private static func entryHTML(_ e: TermEntry, button: String?) -> String {
         let term = e.reading == e.term
             ? escape(e.term)
             : "<ruby>\(escape(e.term))<rt>\(escape(e.reading))</rt></ruby>"
-        var out = "<div class=\"entry\"><div class=\"head\"><span class=\"term\">\(term)</span>"
+        let head = button.map { $0.isEmpty ? "head" : "head anki" } ?? "head"
+        var out = "<div class=\"entry\"><div class=\"\(head)\">\(button ?? "")<span class=\"term\">\(term)</span>"
         for f in e.frequencies {
             out += "<span class=\"freq\"><b>\(escape(f.dictionary))</b> \(escape(f.display))</span>"
         }
@@ -97,7 +114,7 @@ extension Renderer {
             } else if let d = item as? [String: Any] {
                 switch d["type"] as? String {
                 case "text": out += escape(d["text"] as? String ?? "")
-                case "structured-content": appendHTML(d["content"], &out)
+                case "structured-content": appendHTML(d["content"], anki: false, language: nil, &out)
                 case "image": out += "<span class=\"img\">" + escape(["[image]", d["alt"] as? String].compactMap { $0 }.joined(separator: " ")) + "</span>"
                 default: break
                 }
@@ -109,54 +126,118 @@ extension Renderer {
 
     private static let plainContainerTags: Set<String> = ["ruby", "rt", "rp", "table", "thead", "tbody", "tfoot", "tr"]
     private static let styledContainerTags: Set<String> = ["td", "th", "span", "div", "ol", "ul", "li", "details", "summary"]
-    private static let styleProperties: Set<String> = [
-        "fontStyle", "fontWeight", "fontSize", "color", "background", "backgroundColor", "textDecorationLine",
-        "textDecorationStyle", "textDecorationColor", "borderColor", "borderStyle", "borderRadius", "borderWidth",
-        "clipPath", "verticalAlign", "textAlign", "textEmphasis", "textShadow", "margin", "marginTop", "marginLeft",
-        "marginRight", "marginBottom", "padding", "paddingTop", "paddingLeft", "paddingRight", "paddingBottom",
-        "wordBreak", "whiteSpace", "cursor", "listStyleType",
+    /// In the order Yomitan's _setStructuredContentElementStyle sets them, which is the order Anki fields show.
+    private static let styleProperties = [
+        "fontStyle", "fontWeight", "fontSize", "color", "background", "backgroundColor", "verticalAlign", "textAlign",
+        "textEmphasis", "textShadow", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "borderColor",
+        "borderStyle", "borderRadius", "borderWidth", "clipPath", "margin", "marginTop", "marginLeft", "marginRight",
+        "marginBottom", "padding", "paddingTop", "paddingLeft", "paddingRight", "paddingBottom", "wordBreak",
+        "whiteSpace", "cursor", "listStyleType",
+    ]
+    /// Yomitan turns its gloss-sc-* classes into these inline styles (structured-content-style.json) for Anki.
+    private static let ankiClassStyles = [
+        "table": "table-layout:auto;border-collapse:collapse;",
+        "thead": "font-weight:bold;", "tfoot": "font-weight:bold;",
+        "th": "font-weight:bold;border-style:solid;padding:0.25em;vertical-align:top;border-width:1px;border-color:currentColor;",
+        "td": "border-style:solid;padding:0.25em;vertical-align:top;border-width:1px;border-color:currentColor;",
     ]
 
-    private static func appendHTML(_ content: Any?, _ out: inout String) {
-        if let s = content as? String { out += escape(s); return }
-        if let items = content as? [Any] { for item in items { appendHTML(item, &out) }; return }
+    /// Text as the DOM serializes it, which is what Yomitan writes into Anki fields.
+    static func ankiText(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\u{a0}", with: "&nbsp;")
+    }
+
+    static func ankiAttribute(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "\u{a0}", with: "&nbsp;")
+    }
+
+    /// Strings directly in `content` (not inside child elements) that contain Japanese.
+    private static func hasJapaneseText(_ content: Any?) -> Bool {
+        if let s = content as? String { return s.unicodeScalars.contains(where: Japanese.isJapanese) }
+        return (content as? [Any])?.contains(where: hasJapaneseText) ?? false
+    }
+
+    /// `anki` writes the HTML Yomitan puts into Anki fields: its style text, class styles, links and lang marks.
+    /// `language` is the nearest lang above, as Yomitan tracks it.
+    private static func appendHTML(_ content: Any?, anki: Bool, language: String?, _ out: inout String) {
+        if let s = content as? String {
+            out += anki ? ankiText(s).replacingOccurrences(of: "\n", with: "<br>") : escape(s)
+            return
+        }
+        if let items = content as? [Any] { for item in items { appendHTML(item, anki: anki, language: language, &out) }; return }
         guard let d = content as? [String: Any], let tag = d["tag"] as? String else { return }
-        let lang = (d["lang"] as? String).map { " lang=\"\(escape($0))\"" } ?? ""
+        let attribute: (String) -> String = anki ? ankiAttribute : escape
+        let ownLanguage = d["lang"] as? String
+        let language = ownLanguage ?? language
+        let lang = ownLanguage.map { " lang=\"\(attribute($0))\"" } ?? ""
+        // Yomitan marks an element that holds Japanese text lang="ja" when nothing above it set a language.
+        let autoLang = anki && language == nil && hasJapaneseText(d["content"]) ? " lang=\"ja\"" : ""
+        let href = d["href"] as? String ?? ""
+        let external = href.hasPrefix("https://") || href.hasPrefix("http://")
         switch tag {
         case "br":
             out += "<br>"
         case "img":
-            out += escape(d["alt"] as? String ?? "")
+            out += anki ? ankiText(d["alt"] as? String ?? "") : escape(d["alt"] as? String ?? "")
+        case "a" where anki && (external || href.hasPrefix("?")):
+            // Internal links point at Yomitan's search page, which Anki cannot open, so Yomitan writes "#".
+            out += "<a\(lang) href=\"\(external ? attribute(href) : "#")\"><span\(autoLang)>"
+            appendHTML(d["content"], anki: anki, language: language, &out)
+            out += "</span>" + (external ? "<span style=\"display:none;\"></span>" : "") + "</a>"
         case "a":
-            if let q = internalQuery(d["href"] as? String ?? "") {
+            if !anki, let q = internalQuery(href) {
                 out += "<a href=\"yomiscan://lookup?q=\(q)\"\(lang)>"
-                appendHTML(d["content"], &out)
+                appendHTML(d["content"], anki: anki, language: language, &out)
                 out += "</a>"
             } else {
-                out += "<span\(lang)>"
-                appendHTML(d["content"], &out)
+                out += "<span\(lang)\(autoLang)>"
+                appendHTML(d["content"], anki: anki, language: language, &out)
                 out += "</span>"
             }
         case _ where plainContainerTags.contains(tag) || styledContainerTags.contains(tag):
-            out += "<\(tag)\(dataAttributes(d["data"]))\(lang)"
-            if styledContainerTags.contains(tag) {
-                if let style = d["style"] as? [String: Any] {
-                    let css = inlineStyle(style)
-                    if !css.isEmpty { out += " style=\"\(escape(css))\"" }
+            if anki && tag == "table" { out += "<div style=\"display:block;\">" }
+            out += "<\(tag)\(dataAttributes(d["data"], attribute))\(lang)"
+            if tag == "td" || tag == "th" {
+                for (key, name) in [("colSpan", "colspan"), ("rowSpan", "rowspan")] {
+                    if let n = d[key] as? Int, (1...1000).contains(n) { out += " \(name)=\"\(n)\"" }
                 }
-                if let title = d["title"] as? String { out += " title=\"\(escape(title))\"" }
+            }
+            var css = anki ? ankiClassStyles[tag] ?? "" : ""
+            if styledContainerTags.contains(tag), let style = d["style"] as? [String: Any] { css += inlineStyle(style, anki: anki) }
+            if !css.isEmpty { out += " style=\"\(attribute(css))\"" }
+            if styledContainerTags.contains(tag) {
+                if let title = d["title"] as? String { out += " title=\"\(attribute(title))\"" }
                 if tag == "details", d["open"] as? Bool == true { out += " open" }
             }
-            if tag == "td" || tag == "th" {
-                for (key, attribute) in [("colSpan", "colspan"), ("rowSpan", "rowspan")] {
-                    if let n = d[key] as? Int, (1...1000).contains(n) { out += " \(attribute)=\"\(n)\"" }
-                }
-            }
-            out += ">"
-            appendHTML(d["content"], &out)
+            out += autoLang + ">"
+            appendHTML(d["content"], anki: anki, language: language, &out)
             out += "</\(tag)>"
+            if anki && tag == "table" { out += "</div>" }
         default:
             break // not in the schema: dropped with its content, as Yomitan does
+        }
+    }
+
+    /// One Yomitan glossary item as Yomitan's formatGlossary writes it into an Anki field.
+    static func ankiGlossaryItems(_ json: String) -> [String] {
+        parseGlossary(json).map { item in
+            // Yomitan escapes only < and > in plain glosses.
+            func plain(_ s: String) -> String {
+                s.replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\n", with: "<br>")
+            }
+            if let s = item as? String { return plain(s) }
+            guard let d = item as? [String: Any] else { return "" }
+            switch d["type"] as? String {
+            case "text": return plain(d["text"] as? String ?? "")
+            case "structured-content":
+                var out = hasJapaneseText(d["content"]) ? "<span lang=\"ja\">" : "<span>"
+                appendHTML(d["content"], anki: true, language: nil, &out)
+                return out + "</span>"
+            case "image": return ankiText(d["alt"] as? String ?? "")
+            default: return ""
+            }
         }
     }
 
@@ -167,7 +248,7 @@ extension Renderer {
     }
 
     /// `data` keys become data-sc-<key> attributes, as Yomitan's dataset `sc` prefix does.
-    private static func dataAttributes(_ data: Any?) -> String {
+    private static func dataAttributes(_ data: Any?, _ escape: (String) -> String) -> String {
         guard let data = data as? [String: Any] else { return "" }
         let nameCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
         return data.sorted { $0.key < $1.key }.reduce(into: "") { out, pair in
@@ -178,9 +259,11 @@ extension Renderer {
     }
 
     /// Whitelisted properties only. A value that could load a resource or break out of its declaration is dropped.
-    static func inlineStyle(_ style: [String: Any]) -> String {
+    /// `anki` uses the DOM's style text ("a: b; c: d;") and Yomitan's text-decoration shorthand.
+    static func inlineStyle(_ style: [String: Any], anki: Bool = false) -> String {
         var declarations: [String] = []
-        for (key, value) in style.sorted(by: { $0.key < $1.key }) where styleProperties.contains(key) {
+        for key in styleProperties {
+            guard let value = style[key] else { continue }
             let css: String
             if let s = value as? String {
                 css = s
@@ -193,9 +276,10 @@ extension Renderer {
             }
             let lower = css.lowercased()
             if lower.contains("url(") || lower.contains("expression") || lower.contains(";") || lower.contains("\\") { continue }
-            declarations.append("\(kebab(key)):\(css)")
+            let property = anki && key == "textDecorationLine" ? "text-decoration" : kebab(key)
+            declarations.append(anki ? "\(property): \(css);" : "\(property):\(css)")
         }
-        return declarations.joined(separator: ";")
+        return declarations.joined(separator: anki ? " " : ";")
     }
 
     private static let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
@@ -272,7 +356,7 @@ extension SelfTest {
             .filter { lower.contains($0) }.map { "let through \($0)" }
         failures += [
             "href=\"yomiscan://lookup?q=%E9%A3%9F%E3%81%B9%E3%82%8B\"",
-            "style=\"color:red;list-style-type:&#39;➡️ &#39;;margin-top:0.5em\"",
+            "style=\"color:red;margin-top:0.5em;list-style-type:&#39;➡️ &#39;\"",
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }
         return failures

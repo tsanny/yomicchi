@@ -5,6 +5,8 @@ let usage = """
 usage: yomi import <zip>... [--db <path>]
        yomi lookup <text> [--db <path>] [--html]
        yomi selftest [--cases <path>] [--db <path>]
+       yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
+       yomi anki-import <yomitan-settings.json>
 """
 
 func fail(_ message: String) -> Never {
@@ -82,6 +84,21 @@ func selftest(casesPath: String, dbURL: URL) throws {
     for f in furigana.failures.prefix(10) { print("  FAIL \(f)") }
     ok = ok && furigana.failures.isEmpty
 
+    let ankiFailures = SelfTest.anki()
+    print("anki markers: \(ankiFailures.isEmpty ? "ok" : "FAIL")")
+    for f in ankiFailures { print("  FAIL \(f)") }
+    ok = ok && ankiFailures.isEmpty
+
+    for (file, deck, fields) in [("yomitan-settings-v73.json", "Japanese::Vocabulary::Mining Deck", 22), ("yomitan-settings-legacy.json", "Mining", 3)] {
+        let url = packageRoot.appendingPathComponent("Tests/\(file)")
+        guard FileManager.default.fileExists(atPath: url.path) else { continue }
+        let settings = try AnkiSettings.importYomitan(Data(contentsOf: url))
+        let pass = settings.deck == deck && settings.fields.count == fields && settings.audioSources.count == 1
+            && settings.audioSources[0].contains("{term}")
+        print("yomitan import \(file): \(pass ? "ok" : "FAIL \(settings)")")
+        ok = ok && pass
+    }
+
     let rendererFailures = SelfTest.renderer()
     print("renderer sanitizer: \(rendererFailures.isEmpty ? "ok" : "FAIL")")
     for f in rendererFailures { print("  FAIL \(f)") }
@@ -105,9 +122,29 @@ func selftest(casesPath: String, dbURL: URL) throws {
     if !ok { exit(1) }
 }
 
+/// Renders every supported marker for the top entry at `offset` in `sentence`, as JSON, with fixed media names.
+/// `oracleInput` also writes the same note as input for tools/yomitan-anki-oracle.mjs.
+func ankiRender(_ sentence: String, offset: Int, title: String, compact: Bool, oracleInput: String?, store: DictionaryStore) throws {
+    let translator = try Translator(store: store)
+    let query = String(sentence.dropFirst(offset))
+    guard let entry = try translator.lookup(query).entries.first else { fail("no entry for \(query)") }
+    let context = NoteContext(entry: entry, cloze: Cloze(text: sentence, offset: offset, length: entry.matchedText.count),
+                              documentTitle: title, searchQuery: query, screenshotFile: "yomiscan_screenshot_x.png",
+                              audioFile: "yomiscan_audio_x.mp3", compactTags: compact, translator: translator)
+    let dictionaries = try store.dictionaries().filter { $0.termCount > 0 }.map(\.title)
+    let markers = AnkiMarkers.table.keys.sorted() + dictionaries.map { "single-glossary-\(AnkiMarkers.kebab($0))" }
+    var fields: [String: String] = [:]
+    for marker in markers { fields[marker] = AnkiMarkers.render("{\(marker)}", context) }
+    if let oracleInput {
+        try SelfTest.ankiOracleInput(context, markers: markers, translator: translator).write(to: URL(fileURLWithPath: oracleInput))
+    }
+    let json = try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    print(String(decoding: json, as: UTF8.self))
+}
+
 let args = CommandLine.arguments
 guard args.count >= 2 else { fail(usage) }
-let opts = parse(args.dropFirst(2), options: ["db", "cases"])
+let opts = parse(args.dropFirst(2), options: ["db", "cases", "offset", "title", "oracle-input"])
 let dbURL = opts.values["db"].map { URL(fileURLWithPath: $0) } ?? DictionaryStore.defaultURL
 
 do {
@@ -123,6 +160,16 @@ do {
     case "lookup":
         guard opts.positional.count == 1 else { fail(usage) }
         try lookup(opts.positional[0], store: DictionaryStore(url: dbURL), html: opts.flags.contains("html"))
+    case "anki-render":
+        guard opts.positional.count == 1, let offset = opts.values["offset"].flatMap(Int.init) else { fail(usage) }
+        try ankiRender(opts.positional[0], offset: offset, title: opts.values["title"] ?? "", compact: opts.flags.contains("compact"),
+                       oracleInput: opts.values["oracle-input"], store: DictionaryStore(url: dbURL))
+    case "anki-import":
+        guard opts.positional.count == 1 else { fail(usage) }
+        let settings = try AnkiSettings.importYomitan(Data(contentsOf: URL(fileURLWithPath: opts.positional[0])))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        print(String(decoding: try encoder.encode(settings), as: UTF8.self))
     case "selftest":
         let cases = opts.values["cases"] ?? packageRoot.appendingPathComponent("Tests/ja-deinflect-cases.json").path
         try selftest(casesPath: cases, dbURL: dbURL)

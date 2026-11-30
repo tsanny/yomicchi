@@ -235,7 +235,7 @@ private func fetchTerms(_ db: SQLiteDB, _ texts: [String]) throws -> [TermRow] {
     return rows
 }
 
-private func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: (title: String, frequencyMode: String?)] {
+func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: (title: String, frequencyMode: String?)] {
     let st = try db.prepare("SELECT id, title, frequency_mode FROM dictionaries")
     var out: [Int64: (title: String, frequencyMode: String?)] = [:]
     while try st.step() {
@@ -245,13 +245,13 @@ private func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: (title: String,
     return out
 }
 
-private struct TagMeta {
+struct TagMeta {
     let category: String
     let order: Int64
 }
 
 /// Tag bank rows for `names`, keyed by dictionary and name.
-private func fetchTagMeta(_ db: SQLiteDB, _ names: [String]) throws -> [String: TagMeta] {
+func fetchTagMeta(_ db: SQLiteDB, _ names: [String]) throws -> [String: TagMeta] {
     let st = try db.prepare("SELECT dict, name, category, sort_order FROM tags WHERE name IN (SELECT value FROM json_each(?1))")
     st.bind(1, try jsonArray(names))
     var out: [String: TagMeta] = [:]

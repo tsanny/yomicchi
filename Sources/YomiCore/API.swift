@@ -107,8 +107,18 @@ public final class Translator: @unchecked Sendable {
     public func lookup(_ text: String) throws -> LookupResult { try performLookup(text) }
 }
 
+/// The Anki button of one popup entry.
+public enum AnkiButtonState: Sendable, Equatable {
+    case add
+    case added(noteIDs: [Int])
+    case error(String)
+}
+
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
+    /// With `anki`, each entry gets a ＋ (yomiscan://anki/add?entry=N), ✓ (yomiscan://anki/view?entry=N)
+    /// or error button. nil shows no buttons.
+    public static func html(_ result: LookupResult, anki: [AnkiButtonState]?) -> String { resultPage(result, anki: anki) }
     public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }
