@@ -1,0 +1,44 @@
+Yomicchi
+Copyright (C) 2026  Yomicchi Authors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details. The full text is in LICENSE.
+
+
+Parts of Yomicchi are modified versions of Yomitan
+(https://github.com/yomidevs/yomitan), licensed GPL-3.0-or-later:
+
+  Copyright (C) 2023-2026  Yomitan Authors
+  Copyright (C) 2016-2022  Yomichan Authors
+
+In 2026 the Yomicchi Authors translated these parts from JavaScript to Swift
+and changed them:
+
+  Sources/YomiCore/Deinflector.swift       deinflection (language-transformer.js)
+  Sources/YomiCore/JaTransformsData.swift  deinflection rules, generated from
+                                           japanese-transforms.js by
+                                           tools/export-transforms.mjs
+  Sources/YomiCore/Japanese.swift          text preprocessing (ja/japanese.js,
+                                           japanese-text-preprocessors.js,
+                                           CJK-util.js)
+  Sources/YomiCore/Furigana.swift          furigana distribution (ja/japanese.js)
+  Sources/YomiCore/Lookup.swift            term lookup (translator.js)
+  Sources/YomiCore/Importer.swift          dictionary import
+                                           (dictionary-importer.js)
+  Sources/YomiCore/Render.swift            structured content
+                                           (structured-content-generator.js)
+  Sources/YomiCore/AnkiNote.swift          Anki markers and settings
+  Sources/YomiCore/AnkiSettings.swift      (default Anki field templates,
+  Sources/YomiCore/AnkiConnect.swift       Anki note builder, options schema)
+  Tests/ja-deinflect-cases.json            test data exported from Yomitan's
+  Tests/ja-furigana-cases.json             tests and options schema
+  Tests/yomitan-settings-*.json
+
+Yomicchi bundles no dictionary data.
