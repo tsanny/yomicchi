@@ -1,0 +1,74 @@
+name: Bug report
+description: Yomicchi does something wrong, or does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Screenshots can show private text, so crop them to the part that matters.
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Apple menu > About This Mac.
+      placeholder: "15.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip
+      options:
+        - Apple silicon (M1 or later)
+        - Intel
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Yomicchi version
+      description: The version that About Yomicchi in the menu shows, or the commit if you built it from source.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What did you do? Name the app or the kind of content under the pointer, such as a game, a video, or a PDF.
+      placeholder: |
+        1. Open ...
+        2. Hold Shift over ...
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What you saw
+      description: What happened, and what you expected instead. Add a screenshot of the text and the popup if you can.
+    validations:
+      required: true
+  - type: input
+    id: dictionary
+    attributes:
+      label: Dictionaries
+      description: The dictionaries in the Yomicchi menu.
+      placeholder: JMdict [2026-11-29]
+  - type: dropdown
+    id: anki
+    attributes:
+      label: Anki
+      options:
+        - I do not use Anki with Yomicchi
+        - Lapis note type
+        - Another note type
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log messages
+      description: |
+        Optional. To get Yomicchi's messages from the last hour, run this command in Terminal.
+        `/usr/bin/log show --last 1h --style compact --predicate 'process == "Yomicchi" AND eventMessage BEGINSWITH "Yomicchi:"'`
+      render: text
