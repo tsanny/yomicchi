@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest something that Yomicchi does not do yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task or the situation, for example "read vertical manga with large text".
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What Yomicchi could do
+      description: How you would like it to work. If Yomitan already does it, say how Yomitan does it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you use now
+      description: Optional. Other tools or workarounds that you use for this.

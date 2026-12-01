@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Wrong or missing dictionary entries
+    url: https://github.com/yomidevs/jmdict-yomitan/issues
+    about: Report problems in the JMdict content to JMdict for Yomitan, not here.
