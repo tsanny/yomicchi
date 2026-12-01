@@ -179,6 +179,12 @@ Quit Yomicchi from its menu, and delete `Yomicchi.app`. Your dictionaries and An
 - After you click **＋** or **✓**, the popup page reloads and goes back to the top.
 - Anki notes do not get dictionary images or dictionary styles (`styles.css`). Yomitan adds both.
 
+## Future plans
+
+- **Windows version.** A portable `.exe` with Japanese OCR built in, so you do not need to install a Windows language pack.
+
+To ask for something else, open an issue.
+
 ## Build from source
 
 You need macOS 15 or later and the Command Line Tools with Swift 6 (`xcode-select --install`). Xcode is not necessary.
