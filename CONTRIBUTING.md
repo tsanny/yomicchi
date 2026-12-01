@@ -136,7 +136,11 @@ tools/anki-parity.py <yomitan-checkout> 彼女は昨日ケーキを食べてし�
 scripts/package.sh
 ```
 
-The script builds the universal app and writes `dist/Yomicchi-<version>.zip` and its `.sha256` file. For a public release, push a `v*` tag, such as `v0.2.0`. The release workflow (`.github/workflows/release.yml`) runs `scripts/ci.sh` and `scripts/package.sh`, and makes a draft GitHub release with both files. A maintainer adds the notes from `CHANGELOG.md` and publishes the draft by hand.
+The script builds the universal app and writes `dist/Yomicchi-<version>.zip`, its `.sha256` file, and the PyPI wheel `dist/yomicchi-<version>-py3-none-macosx_15_0_universal2.whl`. For a public release, push a `v*` tag, such as `v0.2.0`. The release workflow (`.github/workflows/release.yml`) runs `scripts/ci.sh` and `scripts/package.sh`, and makes a draft GitHub release with the three files. A maintainer adds the notes from `CHANGELOG.md` and publishes the draft by hand.
+
+Publishing the draft starts `.github/workflows/pypi.yml`, which uploads the release's wheel to PyPI. A version on PyPI can never be uploaded again, so check the draft before you publish it. The workflow uses PyPI trusted publishing, so the repo stores no PyPI token. Set it up once on pypi.org, under **Your account > Publishing > Add a new pending publisher**: project `yomicchi`, owner `tsanny`, repository `yomicchi`, workflow `pypi.yml`, environment `pypi`. Also create an environment named `pypi` in the GitHub repo settings.
+
+`scripts/build-wheel.py <Yomicchi.app> <out dir>` builds the wheel on its own. It uses only the Python standard library, takes the version from the app's `Info.plist` (a dev build becomes `X.Y.Z.dev0`), and gives the same bytes for the same input. The wheel holds the signed app and the `yomicchi` launcher in `python/yomicchi/`, and `python/README.md` is its PyPI page.
 
 Release builds are not notarized. They are signed with one self-signed release certificate, so a user's Screen Recording permission survives updates. The workflow loads it from the repo secrets `SIGNING_P12` (the `.p12`, base64) and `SIGNING_P12_PASSWORD` with `scripts/ci-signing.sh`, which trusts the certificate only on the throwaway runner and refuses to run anywhere else. Without the secrets, for example in a fork, releases get an ad-hoc signature. Keep a backup of the `.p12`: a new certificate makes every user grant Screen Recording again once.
 
