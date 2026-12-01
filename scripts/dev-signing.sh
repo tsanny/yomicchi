@@ -30,6 +30,8 @@ if [ ! -f "$kc" ]; then
 fi
 
 security unlock-keychain -p "$(cat "$pwfile")" "$kc"
+# codesign finds the identity only in a keychain on the search list.
+security list-keychains -d user | grep -qF "$kc" || security list-keychains -d user | xargs security list-keychains -d user -s "$kc"
 id=$(security find-identity -v -p codesigning "$kc" | awk -v n="\"$name\"" 'index($0, n) {print $2; exit}')
 [ -n "$id" ] || { echo "no trusted \"$name\" certificate in $kc" >&2; exit 1; }
 echo "$id $kc"
