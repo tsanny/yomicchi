@@ -79,7 +79,7 @@ Hold **Shift** by itself, and move the pointer over Japanese text. A popup shows
 - To use another key, choose **Option**, **Control**, or **Command** in **Scan Modifier** in the menu.
 - To look up a word in a definition, click its link. The new entry opens in the same popup.
 - You can select and copy text in the popup.
-- To close the popup, click outside it.
+- To close the popup, click outside it or press Escape.
 
 ## How it works and why it needs Screen Recording
 
@@ -94,7 +94,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
 - **The network.** Yomicchi connects only to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. There are no analytics, no telemetry, and no update checks. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
-- **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type.
+- **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type. While a popup shows, Yomicchi registers Escape as a system shortcut so that Escape closes the popup. That needs no permission either, it receives only Escape, and other apps get Escape back as soon as the popup closes.
 - **No video recording.** Yomicchi has no code that records video. It takes only the still images described above.
 
 You can watch Yomicchi with any network monitor. You can remove the permission at any time in **System Settings > Privacy & Security > Screen & System Audio Recording**.

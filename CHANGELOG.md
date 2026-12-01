@@ -10,7 +10,7 @@ The first public release.
 
 - A menu bar app for macOS 15 and later, as one universal app for Apple silicon and Intel Macs. Hold Shift by itself and move the pointer over Japanese text in any app, image, or video to look it up. The scan key can also be Option, Control, or Command.
 - On-device OCR with Apple's Vision framework, for horizontal text and for vertical text.
-- A popup with the dictionary entries and a box over the matched text. Links in a definition open the linked word in the same popup.
+- A popup with the dictionary entries and a box over the matched text. Links in a definition open the linked word in the same popup. Escape or a click outside closes it.
 - Import of Yomitan dictionary zip files, with term dictionaries and frequency dictionaries. **Get Dictionaries…** in the menu opens the JMdict for Yomitan downloads.
 - **About Yomicchi** and **Yomicchi on GitHub…** in the menu.
 - A lookup engine that follows Yomitan. It uses Yomitan's deinflection rules and passes all 1446 of Yomitan's deinflection test cases. It also has Yomitan's text variants, such as half-width katakana and long emphatic vowels, and Yomitan's sorting, grouping, frequencies, and tags.
