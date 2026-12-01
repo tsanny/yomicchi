@@ -19,6 +19,7 @@ The first public release.
 - Yomitan's `{marker}` field templates, with the same output as Yomitan's default templates. A note gets its sentence from the OCR line, and can get the screenshot, the window title, and word audio from custom JSON audio sources.
 - The `yomi` command line tool, with `import`, `lookup`, `selftest`, `anki-render`, `anki-import`, and `anki-defaults`.
 - Developer tools: a mock AnkiConnect server, a field-by-field comparison with Yomitan's own Anki note builder, and `Yomicchi --ocr` to test the scan on an image file.
+- A PyPI package: `pipx install yomicchi` or `uv tool install yomicchi`, then `yomicchi` to start the app.
 - `scripts/build-app.sh` to build the app bundle, `scripts/package.sh` to make the release zip, `scripts/ci.sh` for the full check, and `scripts/dev-signing.sh` to keep the Screen Recording permission across local builds. CI runs the check on each push and pull request, and a `v*` tag makes a draft release.
 
 [0.1.0]: https://github.com/tsanny/yomicchi/releases/tag/v0.1.0

@@ -1,0 +1,19 @@
+name: Publish to PyPI
+# Runs when a drafted release is published by hand, and uploads that release's wheel.
+# PyPI trusts this workflow through trusted publishing, so the repo stores no PyPI token.
+on:
+  release:
+    types: [published]
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download the wheel from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.event.release.tag_name }}" --repo "${{ github.repository }}" --pattern '*.whl' --dir dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -24,4 +24,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip="dist/Yomicchi-${GITHUB_REF_NAME#v}.zip"
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag "$zip" "$zip.sha256"
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag "$zip" "$zip.sha256" dist/yomicchi-*.whl
