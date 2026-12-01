@@ -34,7 +34,7 @@ macOS blocks Yomicchi because Apple has not notarized it. Notarization needs a p
 xattr -dr com.apple.quarantine /Applications/Yomicchi.app
 ```
 
-Releases also have an ad-hoc signature, which changes with each release. So after each update, you do steps 3 to 5 again, and macOS asks for Screen Recording again. [Update Yomicchi](#update-yomicchi) has the steps.
+Every release is signed with the same Yomicchi certificate (not an Apple one), so macOS keeps the Screen Recording permission when you update. Each new download still needs steps 3 to 5 once. [Update Yomicchi](#update-yomicchi) has the steps.
 
 To check the download, put the `.sha256` file from the release in the same folder as the zip, and run this command in that folder:
 
@@ -69,10 +69,8 @@ To see which version you have, click **About Yomicchi** in the menu.
 1. Quit Yomicchi from its menu.
 2. Download the new zip file from the [latest release](https://github.com/tsanny/yomicchi/releases/latest), and replace `Yomicchi.app` in your **Applications** folder.
 3. Open `Yomicchi.app`, and do the **Open Anyway** steps from [Install](#install) again.
-4. Open **System Settings > Privacy & Security > Screen & System Audio Recording**. Turn **Yomicchi** off, then on again.
-5. If scans still do not work, select **Yomicchi** in that list, and remove it with the minus button. Then click **Grant Screen Recording…** in the Yomicchi menu, and turn Yomicchi on again.
 
-macOS ties the permission to the signature of the app, and each release has a new signature. Your dictionaries and Anki settings stay as they are.
+Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
 ## Use
 

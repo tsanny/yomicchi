@@ -138,7 +138,9 @@ scripts/package.sh
 
 The script builds the universal app and writes `dist/Yomicchi-<version>.zip` and its `.sha256` file. For a public release, push a `v*` tag, such as `v0.2.0`. The release workflow (`.github/workflows/release.yml`) runs `scripts/ci.sh` and `scripts/package.sh`, and makes a draft GitHub release with both files. A maintainer adds the notes from `CHANGELOG.md` and publishes the draft by hand.
 
-Release builds have an ad-hoc signature and are not notarized. The README tells users how to open them and how to keep Screen Recording after an update.
+Release builds are not notarized. They are signed with one self-signed release certificate, so a user's Screen Recording permission survives updates. The workflow loads it from the repo secrets `SIGNING_P12` (the `.p12`, base64) and `SIGNING_P12_PASSWORD` with `scripts/ci-signing.sh`, which trusts the certificate only on the throwaway runner and refuses to run anywhere else. Without the secrets, for example in a fork, releases get an ad-hoc signature. Keep a backup of the `.p12`: a new certificate makes every user grant Screen Recording again once.
+
+Local builds signed by `scripts/dev-signing.sh` use a different certificate than releases. If you switch between a release and a local build on the same Mac, macOS asks for Screen Recording again.
 
 ## Commit messages
 
