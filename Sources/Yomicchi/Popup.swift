@@ -41,6 +41,8 @@ final class Popup: NSObject, WKNavigationDelegate {
     private var current: PopupContent?
     /// Bumped whenever the page changes, so a slow Anki reply for an older page is dropped.
     private var generation = 0
+    /// Escape closes the popup, the same as a click outside it.
+    private lazy var escape = EscapeKey { [weak self] in self?.hide() }
 
     init(lookup: Lookup) {
         self.lookup = lookup
@@ -92,9 +94,11 @@ final class Popup: NSObject, WKNavigationDelegate {
         panel.setFrame(popupFrame(below: anchor, in: screen.visibleFrame), display: false)
         load(content.html)
         panel.orderFrontRegardless()
+        escape.isActive = true
     }
 
     func hide() {
+        escape.isActive = false
         panel.orderOut(nil)
         highlight.orderOut(nil)
         loadedHTML = nil
