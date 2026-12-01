@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-	<a href="https://github.com/tsanny/yomicchi/releases/latest"><b>Download for macOS</b></a>
+	<code>pipx install yomicchi</code> &nbsp;·&nbsp; <a href="https://github.com/tsanny/yomicchi/releases/latest">or download for macOS</a>
 </p>
 
 ![Yomicchi popups over a vertical novel page, a paused video subtitle, a visual novel, System Settings and Weather in Japanese, and the added card in Anki's browser.](assets/showcase.png)
@@ -20,6 +20,27 @@ Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, 
 ## Install
 
 You need macOS 15 or later.
+
+### With pipx or uv (recommended)
+
+1. If you do not have pipx or uv yet, install one of them. With Homebrew, run `brew install pipx` or `brew install uv`. Without Homebrew, follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+2. Install Yomicchi:
+
+	```sh
+	pipx install yomicchi    # or: uv tool install yomicchi
+	```
+
+3. Start it:
+
+	```sh
+	yomicchi
+	```
+
+The `yomicchi` command starts the app through macOS, so the Screen Recording permission goes to Yomicchi, not to your terminal. pipx and uv only install the app. The app itself does not use Python. To start Yomicchi at login, add the app that `yomicchi --app-path` shows to **System Settings > General > Login Items**.
+
+This way has no **Open Anyway** step, because macOS checks only apps that a browser downloads. It also means that Apple has not checked this copy. The package holds the same app as the release zip, built by GitHub Actions from this repository.
+
+### Or download the app
 
 1. Download the zip file, for example `Yomicchi-0.1.0.zip`, from the [latest release](https://github.com/tsanny/yomicchi/releases/latest).
 2. Unzip it, and move `Yomicchi.app` to your **Applications** folder.
@@ -63,11 +84,19 @@ The menu item shows the progress. The menu then lists your dictionaries.
 
 ### Update Yomicchi
 
-To see which version you have, click **About Yomicchi** in the menu.
+To see which version you have, click **About Yomicchi** in the menu, or run `yomicchi --version`.
+
+If you installed with pipx or uv:
+
+1. Quit Yomicchi from its menu.
+2. Run `pipx upgrade yomicchi`, or `uv tool upgrade yomicchi`.
+3. Run `yomicchi`.
+
+If you downloaded the app:
 
 1. Quit Yomicchi from its menu.
 2. Download the new zip file from the [latest release](https://github.com/tsanny/yomicchi/releases/latest), and replace `Yomicchi.app` in your **Applications** folder.
-3. Open `Yomicchi.app`, and do the **Open Anyway** steps from [Install](#install) again.
+3. Open `Yomicchi.app`, and do the **Open Anyway** steps from [Or download the app](#or-download-the-app) again.
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
@@ -167,7 +196,7 @@ Click **Yomicchi on GitHub…** in the menu, and open an issue. The bug report f
 
 ### How do I remove Yomicchi?
 
-Quit Yomicchi from its menu, and delete `Yomicchi.app`. Your dictionaries and Anki settings are in `~/Library/Application Support/Yomicchi/`, so delete that folder too. Then remove Yomicchi from **System Settings > Privacy & Security > Screen & System Audio Recording**.
+Quit Yomicchi from its menu. If you installed it with pipx or uv, run `pipx uninstall yomicchi` or `uv tool uninstall yomicchi`. Otherwise, delete `Yomicchi.app`. Your dictionaries and Anki settings are in `~/Library/Application Support/Yomicchi/`, so delete that folder too. Then remove Yomicchi from **System Settings > Privacy & Security > Screen & System Audio Recording**.
 
 ## Known limits
 
