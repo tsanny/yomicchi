@@ -1,127 +1,208 @@
-# Yomicchi
+<p align="center">
+	<img src="assets/logo.png" width="160" alt="Yomicchi logo">
+</p>
 
-Yomicchi is a macOS menu bar app that looks up Japanese text anywhere on the screen, like the Yomitan browser extension. Hold the scan modifier (Shift by default) and move the mouse over text in any app or image. Yomicchi reads the screen around the cursor with Apple Vision and shows the dictionary entries in a popup.
+<h1 align="center">Yomicchi</h1>
 
-It needs macOS 15 or later and the Command Line Tools. Xcode is not necessary.
+<p align="center">
+	Hold Shift over Japanese text anywhere on your Mac and look it up in your Yomitan dictionaries.<br>
+	Add the word to Anki in one click. Free and open source.
+</p>
 
-## Build the app
+<p align="center">
+	<a href="https://github.com/tsanny/yomicchi/releases/latest"><b>Download for macOS</b></a>
+</p>
+
+<!-- If DEMO_VIDEO_URL is a github.com/user-attachments URL, replace the next line with the bare URL on its own line. GitHub then shows an inline player. -->
+[![Demo video. Yomicchi looks up the Japanese text under the pointer.](assets/demo-poster.png)](DEMO_VIDEO_URL)
+
+Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, image, game, or video, because it reads the pixels on the screen. Apple's Vision framework reads the text on your Mac, and a dictionary engine that follows Yomitan looks it up. It is written in Swift and has no Electron, Python, or browser part.
+
+## Install
+
+You need macOS 15 or later. The app runs on Apple silicon and Intel Macs.
+
+1. Download the zip file, for example `Yomicchi-0.1.0.zip`, from the [latest release](https://github.com/tsanny/yomicchi/releases/latest).
+2. Unzip it, and move `Yomicchi.app` to your **Applications** folder.
+3. Open `Yomicchi.app`. macOS says that it cannot verify the app. Click **Done**.
+4. Open **System Settings > Privacy & Security**. Below **Security**, find the message about Yomicchi, and click **Open Anyway**.
+5. Enter your password, then click **Open Anyway** again.
+
+macOS blocks Yomicchi because Apple has not notarized it. Notarization needs a paid Apple Developer ID, and this project does not have one. Apple explains the steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445). You can also clear the block in Terminal:
 
 ```sh
-scripts/build-app.sh
+xattr -dr com.apple.quarantine /Applications/Yomicchi.app
 ```
 
-The script makes `dist/Yomicchi.app` with an ad-hoc signature.
+Releases also have an ad-hoc signature, which changes with each release. So after each update, you do steps 3 to 5 again, and macOS asks for Screen Recording again. [Update Yomicchi](#update-yomicchi) has the steps.
 
-## Run it
+To check the download, put the `.sha256` file from the release in the same folder as the zip, and run this command in that folder:
 
 ```sh
-open dist/Yomicchi.app
+shasum -a 256 -c Yomicchi-*.zip.sha256
 ```
 
-The app has no Dock icon. Look for the 読 book icon in the menu bar.
+### Give Yomicchi the Screen Recording permission
 
-## Grant Screen Recording
+Yomicchi needs this permission to read the text under the pointer. [How it works](#how-it-works-and-why-it-needs-screen-recording) explains what it captures.
 
-Yomicchi needs the Screen Recording permission to read the screen.
-
-1. In the menu bar, click the Yomicchi icon.
+1. In the menu bar, click the Yomicchi icon (a book with 読 on it).
 2. Click **Grant Screen Recording…**. System Settings opens at **Privacy & Security > Screen & System Audio Recording**.
 3. Turn on **Yomicchi**.
-4. Quit Yomicchi and open it again.
+4. When macOS asks, click **Quit & Reopen**. If it does not ask, quit Yomicchi from its menu and open it again.
 
-If the app does not have the permission, the first scan also requests it.
+If you skip these steps, the first scan asks for the permission.
 
-Each build gets a new ad-hoc signature, and macOS ties the permission to the signature. After each rebuild, grant Screen Recording again. If the old Yomicchi entry stays in the list, remove it with the minus button first.
+### Import a dictionary
 
-## Import a dictionary
+Yomicchi comes with no dictionary. It reads the same dictionary zip files as Yomitan.
 
-Yomicchi reads Yomitan dictionary zip files, for example JMdict from the Yomitan dictionaries page.
+1. Download a Yomitan dictionary. For English definitions, get `JMdict_english.zip` from [JMdict for Yomitan](https://github.com/yomidevs/jmdict-yomitan/releases). The **Get Dictionaries…** menu item opens that page.
+2. In the Yomicchi menu, click **Import Dictionary…**, and select one or more `.zip` files.
 
-1. In the menu bar, click the Yomicchi icon.
-2. Click **Import Dictionary…** and select one or more `.zip` files.
+The menu item shows the progress. The menu then lists your dictionaries.
 
-The menu item shows the progress. The menu lists the dictionaries that you imported. They are stored in `~/Library/Application Support/Yomicchi/`.
+### Update Yomicchi
 
-## Scan text
+To see which version you have, click **About Yomicchi** in the menu.
 
-- Hold the scan modifier and move the mouse over Japanese text. If you press the modifier and do not move the mouse, nothing happens, so you can type capital letters with Shift.
-- To change the modifier, use **Scan Modifier** in the menu.
-- Click a link in the popup to look up that word in place.
-- Click outside the popup to close it.
+1. Quit Yomicchi from its menu.
+2. Download the new zip file from the [latest release](https://github.com/tsanny/yomicchi/releases/latest), and replace `Yomicchi.app` in your **Applications** folder.
+3. Open `Yomicchi.app`, and do the **Open Anyway** steps from [Install](#install) again.
+4. Open **System Settings > Privacy & Security > Screen & System Audio Recording**. Turn **Yomicchi** off, then on again.
+5. If scans still do not work, select **Yomicchi** in that list, and remove it with the minus button. Then click **Grant Screen Recording…** in the Yomicchi menu, and turn Yomicchi on again.
 
-## Add notes to Anki
+macOS ties the permission to the signature of the app, and each release has a new signature. Your dictionaries and Anki settings stay as they are.
 
-Yomicchi adds notes through the AnkiConnect add-on, like Yomitan does. Anki must be open, with AnkiConnect installed.
+## Use
 
-1. In the menu bar, click the Yomicchi icon, then click **Anki Settings…**.
-2. Make sure that **Server** is the AnkiConnect address (default `http://127.0.0.1:8765`), then click **Connect**.
-3. Select the deck and the note type. The note type fills the field templates. For Lapis, the fields get the values of a Yomitan Lapis setup. For other note types, Yomicchi guesses from the field names.
-4. Change the templates if necessary, then click **Save**.
+Hold **Shift** by itself, and move the pointer over Japanese text. A popup shows the dictionary entries for the word under the pointer, and a box marks the matched text.
 
-To copy your Yomitan setup instead, click **Import Yomitan Settings…** and select a Yomitan settings export (Yomitan **Settings > Backup > Export Settings**). Yomicchi takes the current profile's deck, note type, field templates, tags, duplicate scope, custom JSON audio sources and compact tags setting.
+- If you press Shift and do not move the pointer, nothing happens. You can type capital letters as usual.
+- To use another key, choose **Option**, **Control**, or **Command** in **Scan Modifier** in the menu.
+- To look up a word in a definition, click its link. The new entry opens in the same popup.
+- You can select and copy text in the popup.
+- To close the popup, click outside it.
 
-The settings are stored in `~/Library/Application Support/Yomicchi/anki.json`.
+## How it works and why it needs Screen Recording
 
-In the popup, each entry has a button:
+**Yomicchi does not record your screen, does not save screenshots, and sends nothing to the internet on its own.**
+
+Yomicchi must see the pixels under the pointer to read them, and macOS gives that access only through the Screen Recording permission. These are the exact limits. You can check each one in [`Scanner.swift`](Sources/Yomicchi/Scanner.swift), [`OCR.swift`](Sources/Yomicchi/OCR.swift), and [`Capture.swift`](Sources/Yomicchi/Capture.swift).
+
+- **When it looks.** Only while you hold the scan key by itself, with no mouse button down, and only after the pointer moves at least 3 points. When the key is up, Yomicchi captures nothing.
+- **What it captures.** One still image of a small area around the pointer. First it takes an 800 × 100 point strip. Only if the strip has no character under the pointer, it takes a 240 × 700 point column for vertical text. It uses the ScreenCaptureKit call for one image (`SCScreenshotManager.captureImage`), not a video stream. The pointer and Yomicchi's own popup are left out of the image.
+- **What happens to the image.** Apple's Vision framework reads the text on your Mac. The image stays in memory for the current popup, and Yomicchi never writes it to disk. The image leaves Yomicchi only if you click **＋** and your Anki template uses `{screenshot}`. The default Lapis setup does not. Then the image goes to Anki through AnkiConnect, which runs on your Mac.
+- **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field.
+- **The network.** Yomicchi connects only to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. There are no analytics, no telemetry, and no update checks. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
+- **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
+- **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
+- **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type.
+- **Release builds contain no video recording code.** <!-- CONFIRM before merge: the demo worker puts its video recorder behind a build flag. -->
+
+You can watch Yomicchi with any network monitor. You can remove the permission at any time in **System Settings > Privacy & Security > Screen & System Audio Recording**.
+
+## Add words to Anki
+
+Yomicchi adds notes through the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, as Yomitan does. Anki must be open, with AnkiConnect installed.
+
+1. In the Yomicchi menu, click **Anki Settings…**.
+2. Check that **Server** is the AnkiConnect address (by default `http://127.0.0.1:8765`), then click **Connect**.
+3. Select the deck and the note type. For the Lapis note type, the fields get the same values as a Yomitan Lapis setup. For other note types, Yomicchi guesses from the field names.
+4. Change the field templates if you want, then click **Save**.
+
+To copy your Yomitan setup instead, click **Import Yomitan Settings…**, and select a Yomitan settings export (in Yomitan, **Settings > Backup > Export Settings**). Yomicchi takes the deck, note type, field templates, tags, duplicate scope, custom JSON audio sources, and compact tags setting of the current profile.
+
+Each entry in the popup has a button:
 
 - **＋** adds the entry as a note.
-- **✓** shows that the note is already in Anki. Click it to show the note in the Anki browser.
+- **✓** shows that the note is already in Anki. Click it to open the note in the Anki browser.
 - **!** shows an error. Hold the pointer on it to see the message.
 
 If the popup shows no buttons, Anki is not open or the settings are not complete.
 
 A note gets this data from the scan:
 
-- **Sentence**: the OCR line, cut at 。, ！ and ？ around the word. Yomicchi reads one line at a time, so a sentence that continues on the next line is cut at the end of the line.
-- **Screenshot**: the screen region that Yomicchi read.
-- **Document title**: the title of the window under the cursor.
-- **Audio**: the first file from the first custom JSON audio source that has one (for example `http://localhost:8770/?term={term}&reading={reading}`).
+- **Sentence.** The OCR line, cut at 。, ！, and ？ around the word. Yomicchi reads one line at a time, so a sentence that continues on the next line stops at the end of the line.
+- **Screenshot.** The screen area that Yomicchi read.
+- **Document title.** The title of the window under the pointer.
+- **Audio.** The first file from the first custom JSON audio source that has one, for example `http://localhost:8770/?term={term}&reading={reading}`.
 
-The popup for a word link has no scan. Its sentence is the word and it has no screenshot.
+A popup that you opened from a word link has no scan. Its sentence is the word, and it has no screenshot.
 
 ### Field templates
 
-Templates use Yomitan's `{marker}` syntax, and the markers give the same output as Yomitan's default templates. Yomicchi supports these markers:
+Templates use Yomitan's `{marker}` syntax, and each marker gives the same output as Yomitan's default templates. Yomicchi supports these markers:
 
 `{expression}` `{reading}` `{furigana}` `{furigana-plain}` `{glossary}` `{glossary-brief}` `{glossary-no-dictionary}` `{glossary-first}` `{glossary-first-brief}` `{glossary-first-no-dictionary}` `{single-glossary-<dictionary>}` (also `-brief` and `-no-dictionary`) `{sentence}` `{cloze-prefix}` `{cloze-body}` `{cloze-body-kana}` `{cloze-suffix}` `{sentence-furigana}` `{sentence-furigana-plain}` `{frequencies}` `{frequency-harmonic-rank}` `{frequency-harmonic-occurrence}` `{frequency-average-rank}` `{frequency-average-occurrence}` `{tags}` `{conjugation}` `{dictionary}` `{dictionary-alias}` `{document-title}` `{search-query}` `{popup-selection-text}` `{screenshot}` `{audio}`
 
-Other markers, for example the pitch accent markers, give empty text. The settings window shows them in orange.
+Other markers, such as the pitch accent markers, give empty text. The settings window shows them in orange.
 
-The Lapis setup leaves **SentenceFurigana** empty, as a Yomitan Lapis setup does. If the AJT Japanese add-on is set to fill it from **Sentence** when a note is added, it does that for Yomicchi notes too. To fill it from Yomicchi, use `{sentence-furigana-plain}`.
+The Lapis setup leaves **SentenceFurigana** empty, as a Yomitan Lapis setup does. If the AJT Japanese add-on fills it from **Sentence** when a note is added, it does that for Yomicchi notes too. To fill it from Yomicchi, use `{sentence-furigana-plain}`.
 
-### Test without Anki
+Yomicchi stores these settings in `~/Library/Application Support/Yomicchi/anki.json`.
 
-`tools/mock-ankiconnect.py` acts as AnkiConnect on another port and logs each request. It refuses port 8765.
+## FAQ
 
-```sh
-tools/mock-ankiconnect.py 8766 --log /tmp/mock.jsonl &
-.build/debug/yomi anki-defaults --server http://127.0.0.1:8766 --deck "Japanese::Vocabulary::Mining Deck" --model Lapis > /tmp/anki.json
-.build/debug/Yomicchi --ocr page.png 828 696 --lookup --anki-add --title "Page title" --anki-settings /tmp/anki.json
-.build/debug/Yomicchi --settings-snapshot /tmp/settings.png --anki-settings /tmp/anki.json
-```
+### Why does Yomicchi need Screen Recording?
 
-`--anki-add` adds the top entry the same way as the ＋ button, with the image crop as the screenshot. Add `--anki-view` to also do what ✓ does.
+It reads text from the pixels on the screen, and macOS allows that only with this permission. [How it works](#how-it-works-and-why-it-needs-screen-recording) lists what it captures, when it captures, and where the image goes.
 
-`tools/anki-parity.py <yomitan-checkout> <sentence> <offset>` compares every marker with the output of Yomitan's own note builder. The one-time setup is at the top of `tools/yomitan-anki-oracle.mjs`.
+### How is it different from Live Text and Look Up?
 
-## Debug OCR without Screen Recording
+Live Text makes text in photos selectable in apps such as Preview, Photos, and Safari. You then select a word, Control-click it, and choose **Look Up**, which shows Apple's built-in dictionaries. Yomicchi works on any pixels on the screen, also in games and videos, with one key and no selection. It uses the Yomitan dictionaries that you choose, shows how a word was conjugated (for example 食べさせられなかった « causative « potential or passive « negative « -た), and adds Anki notes.
 
-```sh
-swift build --product Yomicchi
-.build/debug/Yomicchi --ocr image.png            # all lines with per-character rects
-.build/debug/Yomicchi --ocr image.png 164 41     # also the character at pixel (164, 41) and its lookup text
-.build/debug/Yomicchi --ocr image.png 164 41 --lookup
-.build/debug/Yomicchi --selftest                 # coordinate and popup placement checks
-```
+### How is it different from Yomitan?
 
-`--ocr` treats the image pixels as a screen capture at scale 1.
+Yomitan reads the text of web pages in the browser, so it never misreads a character. Yomicchi reads pixels, so it also works outside the browser, but Apple Vision can misread a character. Both use the same dictionaries. In the browser, Yomitan is the better choice.
+
+### Which dictionaries work?
+
+Yomitan term dictionaries, such as JMdict for Yomitan, and frequency dictionaries. Yomicchi skips kanji dictionaries, and it does not show pitch accent yet.
+
+### Why does macOS ask about screen access again?
+
+macOS 15 may ask again later whether Yomicchi can keep access to your screen. Click **Allow** to keep Yomicchi working.
+
+### Does it run on Intel Macs?
+
+Yes. The release is one universal app for Apple silicon and Intel Macs with macOS 15 or later.
+
+### Where do I report a bug?
+
+Click **Yomicchi on GitHub…** in the menu, and open an issue. The bug report form asks for the version that **About Yomicchi** shows.
+
+### How do I remove Yomicchi?
+
+Quit Yomicchi from its menu, and delete `Yomicchi.app`. Your dictionaries and Anki settings are in `~/Library/Application Support/Yomicchi/`, so delete that folder too. Then remove Yomicchi from **System Settings > Privacy & Security > Screen & System Audio Recording**.
 
 ## Known limits
 
-- The capture regions have a fixed size: 800 × 100 points for horizontal text and 240 × 700 points for vertical text. Large manga text can be bigger than these regions.
-- Vertical text uses a slower recognizer, so a lookup takes 0.4 to 1.1 seconds. Yomicchi tries it only when the horizontal pass finds no character under the cursor.
 - The OCR reads Japanese only.
+- The capture areas have a fixed size: 800 × 100 points for horizontal text and 240 × 700 points for vertical text. Large manga text can be bigger than these areas.
+- Vertical text uses a slower recognizer, so a lookup takes 0.4 to 1.1 seconds. Yomicchi tries it only when the horizontal pass finds no character under the pointer.
 - The popup has a fixed size of 420 × 300 points.
 - Links in the popup that are not word lookups do not open.
-- After you click ＋ or ✓, the popup page reloads and goes back to the top.
-- Anki notes do not get dictionary images or dictionary styles (styles.css). Yomitan adds both.
+- After you click **＋** or **✓**, the popup page reloads and goes back to the top.
+- Anki notes do not get dictionary images or dictionary styles (`styles.css`). Yomitan adds both.
+
+## Build from source
+
+You need macOS 15 or later and the Command Line Tools with Swift 6 (`xcode-select --install`). Xcode is not necessary.
+
+```sh
+git clone https://github.com/tsanny/yomicchi.git
+cd yomicchi
+scripts/build-app.sh
+open dist/Yomicchi.app
+```
+
+`scripts/build-app.sh` writes `dist/Yomicchi.app`. By default, the build has an ad-hoc signature, and macOS asks for Screen Recording again after each build. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to keep the permission, and how to test without the permission and without Anki.
+
+## Credits and license
+
+Yomicchi is free software under the [GNU General Public License v3.0 or later](LICENSE). [NOTICE](NOTICE) lists the files that are ported from Yomitan. The app includes both files in `Yomicchi.app/Contents/Resources`.
+
+Parts of Yomicchi are Swift translations of [Yomitan](https://github.com/yomidevs/yomitan): the deinflection rules, the furigana distribution, the structured content rendering, and the Anki marker behavior. Yomitan is copyright the Yomitan Authors and the Yomichan Authors, under GPL-3.0-or-later. Yomicchi is not affiliated with or endorsed by the Yomitan project.
+
+Yomicchi does not include a dictionary. [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) is made by the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/) (EDRDG), and is available under the [Creative Commons Attribution-ShareAlike 4.0 license](https://www.edrdg.org/edrdg/licence.html).
