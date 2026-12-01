@@ -15,7 +15,7 @@
 
 ![Yomicchi popups over a vertical novel page, a paused video subtitle, a visual novel, System Settings and Weather in Japanese, and the added card in Anki's browser.](assets/showcase.png)
 
-Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, image, game, or video, because it reads the pixels on the screen. Apple's Vision framework reads the text on your Mac, and a dictionary engine that follows Yomitan looks it up. It is written in Swift and has no Electron, Python, or browser part.
+Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, image, game, or video, because it reads the pixels on the screen. Apple's Vision framework reads the text on your Mac, and a dictionary engine that follows Yomitan looks it up. It is a native Swift app. It has no Electron and no bundled browser engine, and no Python runs inside it. The popup uses the web view that macOS already includes.
 
 ## Install
 
