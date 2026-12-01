@@ -30,7 +30,7 @@ final class AnkiSettingsModel: ObservableObject {
         status = "Connecting…"
         Task {
             switch await background({ () -> (Int, [String], [String]) in
-                let anki = try AnkiConnect(settings)
+                let anki = try AnkiConnect(settings, timeout: 5)
                 return (try anki.version(), try anki.deckNames(), try anki.modelNames())
             }) {
             case .success(let (version, decks, models)):
@@ -46,13 +46,20 @@ final class AnkiSettingsModel: ObservableObject {
         }
     }
 
-    /// A new note type gets the default mapping. Otherwise the fields follow the note type, keeping their templates.
+    /// A new note type, or one with no templates yet, gets the default mapping. Otherwise the fields follow the note type, keeping their templates.
     func loadFields(reset: Bool) {
         let settings = settings
         Task {
-            guard case .success(let names) = await background({ try AnkiConnect(settings).modelFieldNames(settings.model) }) else { return }
+            let names: [String]
+            switch await background({ try AnkiConnect(settings, timeout: 5).modelFieldNames(settings.model) }) {
+            case .success(let result): names = result
+            case .failure(let error):
+                status = "Cannot read the fields of \(settings.model): \(error.localizedDescription)"
+                connected = false
+                return
+            }
             let defaults = AnkiMarkers.defaultFields(for: names, dictionaries: dictionaries)
-            if reset {
+            if reset || !self.settings.fields.contains(where: { !$0.template.isEmpty }) {
                 self.settings.fields = defaults
             } else {
                 let templates = Dictionary(self.settings.fields.map { ($0.name, $0.template) }, uniquingKeysWith: { a, _ in a })
@@ -85,7 +92,7 @@ final class AnkiSettingsModel: ObservableObject {
     func save() {
         do {
             try settings.save(to: ankiSettingsURL)
-            message = "Saved"
+            message = settings.isConfigured ? "Saved" : "Saved. No Anki buttons until a deck, note type and fields are set."
         } catch {
             message = "Save failed: \(error.localizedDescription)"
         }

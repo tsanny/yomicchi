@@ -24,9 +24,9 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
     }.joined(separator: " ")
 }
 
-/// `--ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]`:
+/// `--ocr <image.png> [x y] [--lookup [--anki-states | --anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]`:
 /// runs the scan attempts on an image file. Image pixel space stands in for a capture rect at origin 0,0 and scale 1.
-/// `--anki-add` adds the top entry the way the popup's ＋ does, with the hit's crop as the screenshot.
+/// `--anki-states` only prints the button states (read-only). `--anki-add` adds the top entry the way the popup's ＋ does, with the hit's crop as the screenshot.
 /// `--anki-view` then opens it the way ✓ does.
 private func runOCRCommand(_ args: [String]) async {
     var flags = Set<String>(), values: [String: String] = [:], rest: [String] = []
@@ -46,7 +46,7 @@ private func runOCRCommand(_ args: [String]) async {
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
           rest.count == 1 || rest.count == 3
     else {
-        print("usage: Yomicchi --ocr <image.png> [x y] [--lookup [--anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]")
+        print("usage: Yomicchi --ocr <image.png> [x y] [--lookup [--anki-states | --anki-add [--anki-view] [--title T] [--popup-html out.html]]] [--anki-settings anki.json]")
         exit(2)
     }
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -80,12 +80,13 @@ private func runOCRCommand(_ args: [String]) async {
         guard let result = try await lookup.lookup(hit.lookupText) else { return print("no dictionaries imported") }
         print("matchLength: \(result.matchLength), highlight: \(fmt(hit.highlight(result.matchLength)))")
         for e in result.entries.prefix(5) { print("  \(e.term) [\(e.reading)] from \(e.matchedText) \(e.inflections)") }
-        guard flags.contains("--anki-add"), let entry = result.entries.first else { return }
+        guard flags.contains("--anki-add") || flags.contains("--anki-states"), let entry = result.entries.first else { return }
         let settings = try AnkiSettings.load(from: ankiSettingsURL)
         guard settings.isConfigured else { return print("anki: not set up in \(ankiSettingsURL.path)") }
         let scanContext = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: values["--title"] ?? "")
         print("anki: \(settings.server), deck \(settings.deck), note type \(settings.model)")
         print("anki buttons before: \(describe(Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)))")
+        guard flags.contains("--anki-add") else { return }
         do {
             let id = try Mining.add(entry, query: hit.lookupText, scan: scanContext, settings: settings, translator: await lookup.currentTranslator())
             print("anki: added note \(id) for \(entry.term)")
