@@ -139,6 +139,9 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+case "--screen-access":
+    // Launch with `open --stdout <file> Yomicchi.app --args --screen-access`, so macOS checks the bundle and not the terminal.
+    print("screen-access: \(CGPreflightScreenCaptureAccess() ? "granted" : "denied")")
 case "--settings-snapshot":
     guard CommandLine.arguments.count >= 3 else {
         print("usage: Yomicchi --settings-snapshot <out.png> [--anki-settings anki.json]")

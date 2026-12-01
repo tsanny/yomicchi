@@ -35,5 +35,11 @@ cat > "$app/Contents/Info.plist" <<'EOF'
 </plist>
 EOF
 plutil -lint "$app/Contents/Info.plist" >/dev/null
-codesign --force --sign - "$app"
+if signing=$("$root/scripts/dev-signing.sh" --existing 2>/dev/null); then
+    codesign --force --sign "${signing%% *}" --keychain "${signing#* }" "$app"
+else
+    echo "note: ad-hoc signature, so macOS asks for Screen Recording again after this build." >&2
+    echo "      Run scripts/dev-signing.sh once to keep the grant across builds." >&2
+    codesign --force --sign - "$app"
+fi
 echo "$app"
