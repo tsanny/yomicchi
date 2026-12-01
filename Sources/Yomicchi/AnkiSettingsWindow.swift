@@ -179,7 +179,7 @@ struct AnkiSettingsView: View {
     }
 }
 
-/// The Anki Settings… window. One instance, kept while the app runs.
+/// The Anki Settings… window. One at a time.
 @MainActor
 enum AnkiSettingsWindow {
     private static var window: NSWindow?
@@ -195,8 +195,9 @@ enum AnkiSettingsWindow {
         return window
     }
 
+    /// A closed window is made again, so it shows anki.json as it is now and not stale edits.
     static func show() {
-        let window = window ?? make()
+        let window = self.window?.isVisible == true ? self.window! : make()
         self.window = window
         NSApp.activate()
         window.center()
