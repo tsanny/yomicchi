@@ -1,0 +1,22 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # build-app.sh reads the tag and the commit count
+      - run: scripts/ci.sh
+      - run: scripts/package.sh
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="dist/Yomicchi-${GITHUB_REF_NAME#v}.zip"
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag "$zip" "$zip.sha256"
