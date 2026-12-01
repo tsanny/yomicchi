@@ -13,8 +13,7 @@
 	<a href="https://github.com/tsanny/yomicchi/releases/latest"><b>Download for macOS</b></a>
 </p>
 
-<!-- If DEMO_VIDEO_URL is a github.com/user-attachments URL, replace the next line with the bare URL on its own line. GitHub then shows an inline player. -->
-[![Demo video. Yomicchi looks up the Japanese text under the pointer.](assets/demo-poster.png)](DEMO_VIDEO_URL)
+![Yomicchi popups over a vertical novel page, a paused video subtitle, a visual novel, System Settings and Weather in Japanese, and the added card in Anki's browser.](assets/showcase.png)
 
 Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, image, game, or video, because it reads the pixels on the screen. Apple's Vision framework reads the text on your Mac, and a dictionary engine that follows Yomitan looks it up. It is written in Swift and has no Electron, Python, or browser part.
 
@@ -96,7 +95,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
 - **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type.
-- **Release builds contain no video recording code.** <!-- CONFIRM before merge: the demo worker puts its video recorder behind a build flag. -->
+- **No video recording.** Yomicchi has no code that records video. It takes only the still images described above.
 
 You can watch Yomicchi with any network monitor. You can remove the permission at any time in **System Settings > Privacy & Security > Screen & System Audio Recording**.
 
@@ -198,5 +197,7 @@ open dist/Yomicchi.app
 Yomicchi is free software under the [GNU General Public License v3.0 or later](LICENSE). [NOTICE](NOTICE) lists the files that are ported from Yomitan. The app includes both files in `Yomicchi.app/Contents/Resources`.
 
 Parts of Yomicchi are Swift translations of [Yomitan](https://github.com/yomidevs/yomitan): the deinflection rules, the furigana distribution, the structured content rendering, and the Anki marker behavior. Yomitan is copyright the Yomitan Authors and the Yomichan Authors, under GPL-3.0-or-later. Yomicchi is not affiliated with or endorsed by the Yomitan project.
+
+The image at the top of this page shows Yomicchi over *吾輩は猫である* by Natsume Sōseki (public domain, from [Aozora Bunko](https://www.aozora.gr.jp/)), a still from [Sintel](https://durian.blender.org/) (© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), [The Question](https://www.renpy.org/) from the Ren'Py SDK (MIT license), and Claude Monet's *Stacks of Wheat (Sunset, Snow Effect)* (public domain, Art Institute of Chicago) as the wallpaper.
 
 Yomicchi does not include a dictionary. [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) is made by the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/) (EDRDG), and is available under the [Creative Commons Attribution-ShareAlike 4.0 license](https://www.edrdg.org/edrdg/licence.html).
