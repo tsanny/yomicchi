@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for title in titles {
             menu.addItem(withTitle: title, action: nil, keyEquivalent: "").indentationLevel = 1
         }
+        menu.addItem(withTitle: "Get Dictionaries…", action: #selector(getDictionaries), keyEquivalent: "").target = self
         menu.addItem(.separator())
 
         let modifiers = NSMenu()
@@ -66,6 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: "Grant Screen Recording…", action: #selector(grantScreenRecording), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        menu.addItem(withTitle: "About Yomicchi \(version)", action: #selector(showAbout), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Yomicchi on GitHub…", action: #selector(openGitHub), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Yomicchi", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
@@ -118,6 +122,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAnkiSettings() { AnkiSettingsWindow.show() }
+
+    @objc private func getDictionaries() { NSWorkspace.shared.open(URL(string: "https://github.com/yomidevs/jmdict-yomitan/releases")!) }
+
+    @objc private func openGitHub() { NSWorkspace.shared.open(URL(string: "https://github.com/tsanny/yomicchi")!) }
+
+    /// The standard panel: version, build and the license line from Info.plist.
+    @objc private func showAbout() {
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
 
     @objc private func grantScreenRecording() {
         CGRequestScreenCaptureAccess()
