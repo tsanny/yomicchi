@@ -46,7 +46,7 @@ shasum -a 256 -c Yomicchi-*.zip.sha256
 
 Yomicchi needs this permission to read the text under the pointer. [How it works](#how-it-works-and-why-it-needs-screen-recording) explains what it captures.
 
-1. In the menu bar, click the Yomicchi icon (a book with 読 on it).
+1. In the menu bar, click the Yomicchi icon (a book with あ on it).
 2. Click **Grant Screen Recording…**. System Settings opens at **Privacy & Security > Screen & System Audio Recording**.
 3. Turn on **Yomicchi**.
 4. When macOS asks, click **Quit & Reopen**. If it does not ask, quit Yomicchi from its menu and open it again.
