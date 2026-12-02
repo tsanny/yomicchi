@@ -210,16 +210,14 @@ Yomicchi does less. I built it for my own day-to-day use. It is a small Mac app 
 
 ## AI and LLM use
 
-**Building Yomicchi.** Yomicchi was built with the help of coding agents. LLMs wrote most of the code.
-
-**How the code is checked.** The checks compare Yomicchi with Yomitan itself, so they do not depend on reading the code:
+Yomicchi was built with the help of coding agents. LLMs wrote most of the code. How the code is checked:
 
 - The deinflection rules and their 1,446 test cases are exported from Yomitan's source with `tools/export-transforms.mjs`. The self-test runs every case.
 - The 64 furigana test cases come from Yomitan with `tools/export-furigana-cases.mjs`.
 - The Anki field output is compared with Yomitan's own renderer with `tools/anki-parity.py`.
 - CI builds the app and runs both self-tests on every push to `main` and on every pull request.
 
-**Inside the app.** Yomicchi uses no language model and no AI service. Apple's Vision framework reads the text on your Mac. Nothing goes to an AI service.
+Yomicchi uses no language model and no AI service. Apple's Vision framework reads the text on your Mac. Nothing goes to an AI service.
 
 ## Known limits
 
@@ -233,7 +231,7 @@ Yomicchi does less. I built it for my own day-to-day use. It is a small Mac app 
 
 ## Future plans
 
-- **Windows version?????????? (maybe).** A portable `.exe` with Japanese OCR built in, so you do not need to install a Windows language pack.
+- Windows version?????????? (maybe). A portable `.exe` with Japanese OCR built in, so you do not need to install a Windows language pack.
 
 To ask for something else, open an issue.
 
