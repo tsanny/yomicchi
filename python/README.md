@@ -15,6 +15,6 @@ yomicchi
 - `yomicchi --app-path` prints where the app is, for example to add it to **System Settings > General > Login Items**.
 - `pipx upgrade yomicchi` updates it.
 
-macOS checks only apps that a browser downloads, so this copy opens without the **Open Anyway** step. That also means Apple has not checked it. It is the same app as the download on the releases page, built by GitHub Actions from the source code.
+It is the same notarized app as the download on the releases page, built by GitHub Actions from the source code.
 
 Setup, privacy details, Anki and dictionaries: https://github.com/tsanny/yomicchi
