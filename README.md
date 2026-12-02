@@ -206,7 +206,7 @@ Quit Yomicchi from its menu. If you installed it with pipx or uv, run `pipx unin
 
 These free, open-source apps also look up Japanese text on the screen. One of them may suit you better.
 
-- **[meikipop](https://github.com/rtr46/meikipop)** is a fast and popular OCR popup dictionary for Windows, Linux, and macOS. Point at text anywhere on the screen and press a hotkey to look it up. It is designed to do that one thing very well, with near-instant lookups.
+- **[meikipop](https://github.com/rtr46/meikipop)** is a fast and popular OCR popup dictionary for Windows, Linux, and macOS. Point at text anywhere on the screen and press a hotkey to look it up. It is designed to do that one thing very well, with near-instant lookups. It does not support Anki integration.
 - **[MacPopup](https://github.com/AuroraWright/MacPopup)** is a native macOS overlay that looks words up through the Yomitan in your browser, so it uses your Yomitan dictionaries, look, and Anki templates. It has text hooks, several OCR engines, and controller support, which makes it a strong choice for games and visual novels. It needs an Apple silicon Mac.
 - **[Kimochi](https://github.com/hamstu/kimochi)** is a reading app for games and visual novels on macOS, Windows, Linux, and the Steam Deck. It has OCR, popup dictionaries, text hooking, sentence audio, and a reading log with stats.
 
