@@ -57,11 +57,14 @@ if [ -f "$root/assets/AppIcon.icns" ]; then
     plutil -insert CFBundleIconFile -string AppIcon "$app/Contents/Info.plist"
 fi
 plutil -lint "$app/Contents/Info.plist" >/dev/null
+# Every build uses the hardened runtime, which notarization requires. Release builds (SIGNING set) also get a secure timestamp.
 if signing=${SIGNING:-$("$root/scripts/dev-signing.sh" --existing 2>/dev/null)}; then
-    codesign --force --sign "${signing%% *}" --keychain "${signing#* }" "$app"
+    timestamp=--timestamp=none
+    [ -n "${SIGNING:-}" ] && timestamp=--timestamp
+    codesign --force --options runtime "$timestamp" --sign "${signing%% *}" --keychain "${signing#* }" "$app"
 else
     echo "note: ad-hoc signature, so macOS asks for Screen Recording again after this build." >&2
     echo "      Run scripts/dev-signing.sh once to keep the grant across builds." >&2
-    codesign --force --sign - "$app"
+    codesign --force --options runtime --sign - "$app"
 fi
 echo "$app"

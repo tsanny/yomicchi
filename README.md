@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-	<code>pipx install yomicchi</code> &nbsp;·&nbsp; <a href="https://github.com/tsanny/yomicchi/releases/latest">or download for macOS</a>
+	<a href="https://github.com/tsanny/yomicchi/releases/latest">Download for macOS</a> &nbsp;·&nbsp; or <code>pipx install yomicchi</code>
 </p>
 
 ![Yomicchi popups over a vertical novel page, a paused video subtitle, a visual novel, System Settings and Weather in Japanese, and the added card in Anki's browser.](assets/showcase.png)
@@ -21,7 +21,23 @@ Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, 
 
 You need macOS 15 or later. The app runs on Apple silicon and Intel Macs.
 
-### With pipx or uv (recommended)
+### Download the app (recommended)
+
+1. Download `Yomicchi-<version>.dmg`, for example `Yomicchi-0.1.1.dmg`, from the [latest release](https://github.com/tsanny/yomicchi/releases/latest).
+2. Open it, and drag **Yomicchi** onto **Applications**.
+3. Open Yomicchi from your **Applications** folder. macOS asks once whether to open an app from the internet. Click **Open**.
+
+Yomicchi is signed with a Developer ID and notarized by Apple, so macOS opens it without extra steps. Every release has the same Developer ID, so macOS keeps the Screen Recording permission when you update.
+
+To check the download, put the `.sha256` file from the release in the same folder as the disk image, and run this command in that folder:
+
+```sh
+shasum -a 256 -c Yomicchi-*.dmg.sha256
+```
+
+The release also has the same app as a zip file, for scripts and package managers.
+
+### Or install with pipx or uv
 
 1. If you do not have pipx or uv yet, install one of them. With Homebrew, run `brew install pipx` or `brew install uv`. Without Homebrew, follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 2. Install Yomicchi:
@@ -38,29 +54,7 @@ You need macOS 15 or later. The app runs on Apple silicon and Intel Macs.
 
 The `yomicchi` command starts the app through macOS, so the Screen Recording permission goes to Yomicchi, not to your terminal. pipx and uv only install the app. The app itself does not use Python. To start Yomicchi at login, add the app that `yomicchi --app-path` shows to **System Settings > General > Login Items**.
 
-This way has no **Open Anyway** step, because macOS checks only apps that a browser downloads. It also means that Apple has not checked this copy. The package holds the same app as the release zip, built by GitHub Actions from this repository.
-
-### Or download the app
-
-1. Download the zip file, for example `Yomicchi-0.1.0.zip`, from the [latest release](https://github.com/tsanny/yomicchi/releases/latest).
-2. Unzip it, and move `Yomicchi.app` to your **Applications** folder.
-3. Open `Yomicchi.app`. macOS says that it cannot verify the app. Click **Done**.
-4. Open **System Settings > Privacy & Security**. Below **Security**, find the message about Yomicchi, and click **Open Anyway**.
-5. Enter your password, then click **Open Anyway** again.
-
-macOS blocks Yomicchi because Apple has not notarized it. Notarization needs a paid Apple Developer ID, and this project does not have one. Apple explains the steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445). You can also clear the block in Terminal:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Yomicchi.app
-```
-
-Every release is signed with the same Yomicchi certificate (not an Apple one), so macOS keeps the Screen Recording permission when you update. Each new download still needs steps 3 to 5 once. [Update Yomicchi](#update-yomicchi) has the steps.
-
-To check the download, put the `.sha256` file from the release in the same folder as the zip, and run this command in that folder:
-
-```sh
-shasum -a 256 -c Yomicchi-*.zip.sha256
-```
+The package holds the same notarized app as the disk image, built by GitHub Actions from this repository.
 
 ### Give Yomicchi the Screen Recording permission
 
@@ -95,10 +89,12 @@ If you installed with pipx or uv:
 If you downloaded the app:
 
 1. Quit Yomicchi from its menu.
-2. Download the new zip file from the [latest release](https://github.com/tsanny/yomicchi/releases/latest), and replace `Yomicchi.app` in your **Applications** folder.
-3. Open `Yomicchi.app`, and do the **Open Anyway** steps from [Or download the app](#or-download-the-app) again.
+2. Download the new disk image from the [latest release](https://github.com/tsanny/yomicchi/releases/latest). Open it, and drag **Yomicchi** onto **Applications**. When the Finder asks, click **Replace**.
+3. Open Yomicchi.
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
+
+**Update from 0.1.0 once by hand.** Version 0.1.1 is the first release with a Developer ID, so macOS treats it as a new app for Screen Recording. Open **System Settings > Privacy & Security > Screen & System Audio Recording**, select the old **Yomicchi** entry, and click **−** to remove it. Then do the steps in [Give Yomicchi the Screen Recording permission](#give-yomicchi-the-screen-recording-permission) again. Later updates keep the permission.
 
 ## Use
 

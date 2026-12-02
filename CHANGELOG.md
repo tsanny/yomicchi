@@ -4,8 +4,13 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- A disk image download, `Yomicchi-<version>.dmg`. Open it and drag Yomicchi onto Applications.
+
 ### Changed
 
+- Releases are signed with a Developer ID and notarized by Apple, so macOS opens them without the **Open Anyway** steps. When you update from 0.1.0, remove the old Yomicchi entry from **Screen & System Audio Recording** and turn Yomicchi on again. You need to do this only once.
 - The menu bar icon is now よ inside four corner marks, like a screenshot frame.
 
 ### Fixed
