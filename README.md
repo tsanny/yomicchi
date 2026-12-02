@@ -66,7 +66,7 @@ shasum -a 256 -c Yomicchi-*.zip.sha256
 
 Yomicchi needs this permission to read the text under the pointer. [How it works](#how-it-works-and-why-it-needs-screen-recording) explains what it captures.
 
-1. In the menu bar, click the Yomicchi icon (a book with あ on it).
+1. In the menu bar, click the Yomicchi icon (よ inside four corner marks).
 2. Click **Grant Screen Recording…**. System Settings opens at **Privacy & Security > Screen & System Audio Recording**.
 3. Turn on **Yomicchi**.
 4. When macOS asks, click **Quit & Reopen**. If it does not ask, quit Yomicchi from its menu and open it again.
@@ -198,6 +198,29 @@ Click **Yomicchi on GitHub…** in the menu, and open an issue. The bug report f
 
 Quit Yomicchi from its menu. If you installed it with pipx or uv, run `pipx uninstall yomicchi` or `uv tool uninstall yomicchi`. Otherwise, delete `Yomicchi.app`. Your dictionaries and Anki settings are in `~/Library/Application Support/Yomicchi/`, so delete that folder too. Then remove Yomicchi from **System Settings > Privacy & Security > Screen & System Audio Recording**.
 
+## Similar projects
+
+These free, open-source apps also look up Japanese text on the screen. One of them may suit you better.
+
+- **[meikipop](https://github.com/rtr46/meikipop)** is a fast and popular OCR popup dictionary for Windows, Linux, and macOS. Point at text anywhere on the screen and press a hotkey to look it up. It is designed to do that one thing very well, with near-instant lookups.
+- **[MacPopup](https://github.com/AuroraWright/MacPopup)** is a native macOS overlay that looks words up through the Yomitan in your browser, so it uses your Yomitan dictionaries, look, and Anki templates. It has text hooks, several OCR engines, and controller support, which makes it a strong choice for games and visual novels.
+- **[Kimochi](https://github.com/hamstu/kimochi)** is a reading app for games and visual novels on macOS, Windows, Linux, and the Steam Deck. It has OCR, popup dictionaries, text hooking, sentence audio, and a reading log with stats.
+
+Yomicchi does less. I built it for my own day-to-day use. It is a small Mac app that needs no browser. Hold a key over any text, read the Yomitan dictionaries you imported, and add the word to Anki.
+
+## AI and LLM use
+
+**Building Yomicchi.** Yomicchi was built with the help of coding agents. LLMs wrote most of the code.
+
+**How the code is checked.** The checks compare Yomicchi with Yomitan itself, so they do not depend on reading the code:
+
+- The deinflection rules and their 1,446 test cases are exported from Yomitan's source with `tools/export-transforms.mjs`. The self-test runs every case.
+- The 64 furigana test cases come from Yomitan with `tools/export-furigana-cases.mjs`.
+- The Anki field output is compared with Yomitan's own renderer with `tools/anki-parity.py`.
+- CI builds the app and runs both self-tests on every push to `main` and on every pull request.
+
+**Inside the app.** Yomicchi uses no language model and no AI service. Apple's Vision framework reads the text on your Mac. Nothing goes to an AI service.
+
 ## Known limits
 
 - The OCR reads Japanese only.
@@ -210,7 +233,7 @@ Quit Yomicchi from its menu. If you installed it with pipx or uv, run `pipx unin
 
 ## Future plans
 
-- **Windows version.** A portable `.exe` with Japanese OCR built in, so you do not need to install a Windows language pack.
+- **Windows version?????????? (maybe).** A portable `.exe` with Japanese OCR built in, so you do not need to install a Windows language pack.
 
 To ask for something else, open an issue.
 

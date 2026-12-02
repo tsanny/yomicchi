@@ -1,6 +1,6 @@
 import YomiCore
 
-let noDictionaryMessage = "No dictionary imported yet. Open the 読 menu in the menu bar and choose Import Dictionary…"
+let noDictionaryMessage = "No dictionary imported yet. Click the よ icon in the menu bar and choose Import Dictionary…"
 
 /// Owns the one Translator. The actor serializes lookups from scans and from popup links.
 actor Lookup {
