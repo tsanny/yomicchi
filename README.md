@@ -15,7 +15,7 @@
 
 ![Yomicchi popups over a vertical novel page, a paused video subtitle, a visual novel, System Settings and Weather in Japanese, and the added card in Anki's browser.](assets/showcase.png)
 
-Yomicchi is a menu bar app for macOS 15 and later. It works on text in any app, image, game, or video, because it reads the pixels on the screen. Apple's Vision framework reads the text on your Mac, and a dictionary engine that follows Yomitan looks it up. It is a native Swift app. It has no Electron and no bundled browser engine, and no Python runs inside it. The popup uses the web view that macOS already includes.
+Yomicchi is a menu bar app for macOS. It works on text in any app, image, game, or video. Apple's Vision framework reads the text on your Mac, and a dictionary engine looks it up. It is a native Swift app. It has no Electron and no bundled browser engine, and no Python runs inside it. The popup uses the web view that macOS already includes.
 
 ## Install
 
@@ -26,16 +26,6 @@ You need macOS 15 or later. The app runs on Apple silicon and Intel Macs.
 1. Download `Yomicchi-<version>.dmg`, for example `Yomicchi-0.1.1.dmg`, from the [latest release](https://github.com/tsanny/yomicchi/releases/latest).
 2. Open it, and drag **Yomicchi** onto **Applications**.
 3. Open Yomicchi from your **Applications** folder. macOS asks once whether to open an app from the internet. Click **Open**.
-
-Yomicchi is signed with a Developer ID and notarized by Apple, so macOS opens it without extra steps. Every release has the same Developer ID, so macOS keeps the Screen Recording permission when you update.
-
-To check the download, put the `.sha256` file from the release in the same folder as the disk image, and run this command in that folder:
-
-```sh
-shasum -a 256 -c Yomicchi-*.dmg.sha256
-```
-
-The release also has the same app as a zip file, for scripts and package managers.
 
 ### Or install with pipx or uv
 
@@ -51,10 +41,6 @@ The release also has the same app as a zip file, for scripts and package manager
 	```sh
 	yomicchi
 	```
-
-The `yomicchi` command starts the app through macOS, so the Screen Recording permission goes to Yomicchi, not to your terminal. pipx and uv only install the app. The app itself does not use Python. To start Yomicchi at login, add the app that `yomicchi --app-path` shows to **System Settings > General > Login Items**.
-
-The package holds the same notarized app as the disk image, built by GitHub Actions from this repository.
 
 ### Give Yomicchi the Screen Recording permission
 
@@ -94,8 +80,6 @@ If you downloaded the app:
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
-**Update from 0.1.0 once by hand.** Version 0.1.1 is the first release with a Developer ID, so macOS treats it as a new app for Screen Recording. Open **System Settings > Privacy & Security > Screen & System Audio Recording**, select the old **Yomicchi** entry, and click **−** to remove it. Then do the steps in [Give Yomicchi the Screen Recording permission](#give-yomicchi-the-screen-recording-permission) again. Later updates keep the permission.
-
 ## Use
 
 Hold **Shift** by itself, and move the pointer over Japanese text. A popup shows the dictionary entries for the word under the pointer, and a box marks the matched text.
@@ -119,7 +103,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
 - **The network.** Yomicchi connects only to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. There are no analytics, no telemetry, and no update checks. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
-- **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type. While a popup shows, Yomicchi registers Escape as a system shortcut so that Escape closes the popup. That needs no permission either, it receives only Escape, and other apps get Escape back as soon as the popup closes.
+- **No Accessibility permission and no keylogging.** Yomicchi reads only which modifier keys are down, through `CGEventSource.flagsState`. That needs no permission, and it cannot see the other keys that you type.
 - **No video recording.** Yomicchi has no code that records video. It takes only the still images described above.
 
 You can watch Yomicchi with any network monitor. You can remove the permission at any time in **System Settings > Privacy & Security > Screen & System Audio Recording**.
@@ -180,11 +164,7 @@ Yomitan reads the text of web pages in the browser, so it never misreads a chara
 
 ### Which dictionaries work?
 
-Yomitan term dictionaries, such as JMdict for Yomitan, and frequency dictionaries. Yomicchi skips kanji dictionaries, and it does not show pitch accent yet.
-
-### Why does macOS ask about screen access again?
-
-macOS 15 may ask again later whether Yomicchi can keep access to your screen. Click **Allow** to keep Yomicchi working.
+Yomitan term dictionaries, such as JMdict for Yomitan, and frequency dictionaries. Yomicchi skips kanji dictionaries, and it does not show pitch accent *yet*.
 
 ### Does it run on Intel Macs?
 
