@@ -2,6 +2,16 @@
 
 This file lists the notable changes in each release of Yomicchi. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The menu bar icon is now よ inside four corner marks, like a screenshot frame.
+
+### Fixed
+
+- The message for a missing dictionary now names the menu bar icon that Yomicchi shows.
+
 ## [0.1.0] - 2026-12-01
 
 The first public release.
@@ -22,4 +32,5 @@ The first public release.
 - A PyPI package: `pipx install yomicchi` or `uv tool install yomicchi`, then `yomicchi` to start the app.
 - `scripts/build-app.sh` to build the app bundle, `scripts/package.sh` to make the release zip, `scripts/ci.sh` for the full check, and `scripts/dev-signing.sh` to keep the Screen Recording permission across local builds. CI runs the check on each push and pull request, and a `v*` tag makes a draft release.
 
+[Unreleased]: https://github.com/tsanny/yomicchi/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/tsanny/yomicchi/releases/tag/v0.1.0

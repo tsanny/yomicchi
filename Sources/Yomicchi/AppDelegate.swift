@@ -16,11 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let image = NSImage(systemSymbolName: "character.book.closed.ja", accessibilityDescription: "Yomicchi") {
-            item.button?.image = image
-        } else {
-            item.button?.title = "読"
-        }
+        item.button?.image = menuBarIcon()
         item.menu = NSMenu()
         item.menu?.delegate = self
         statusItem = item
