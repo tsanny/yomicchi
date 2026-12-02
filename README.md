@@ -17,6 +17,20 @@
 
 Yomicchi is a menu bar app for macOS. It works on text in any app, image, game, or video. Apple's Vision framework reads the text on your Mac, and a dictionary engine looks it up. It is a native Swift app. It has no Electron and no bundled browser engine, and no Python runs inside it. The popup uses the web view that macOS already includes.
 
+## Contents
+
+- [Install](#install)
+- [Use](#use)
+- [How it works and why it needs Screen Recording](#how-it-works-and-why-it-needs-screen-recording)
+- [Add words to Anki](#add-words-to-anki)
+- [FAQ](#faq)
+- [Similar projects](#similar-projects)
+- [AI and LLM use](#ai-and-llm-use)
+- [Known limits](#known-limits)
+- [Future plans](#future-plans)
+- [Build from source](#build-from-source)
+- [Credits and license](#credits-and-license)
+
 ## Install
 
 You need macOS 15 or later.
