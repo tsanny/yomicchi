@@ -6,6 +6,7 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ### Changed
 
+- Pressing the scan key looks up the text under the cursor at once, as in Yomitan, so you no longer need to move the mouse first. If you typed in the last second, the press does not scan, and a key typed while the scan key is down closes that popup.
 - The popup opens without waiting for Anki, and the ＋ and ✓ buttons appear when Anki answers.
 - Pointing between words or lines of horizontal text no longer runs the slower vertical text pass.
 

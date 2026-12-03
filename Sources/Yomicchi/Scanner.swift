@@ -22,6 +22,14 @@ enum ScanModifier: String, CaseIterable {
 
 private let modifierFlags: CGEventFlags = [.maskShift, .maskAlternate, .maskControl, .maskCommand]
 
+/// A key typed this recently before the scan key goes down means the user is typing, so the press does not scan.
+private let typingPause: TimeInterval = 1
+
+/// System uptime of the last key press in any app. Needs no permission and does not say which key.
+private var lastKeyDown: TimeInterval {
+    ProcessInfo.processInfo.systemUptime - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+}
+
 /// Polls the modifier and the mouse at 60 Hz, so no Accessibility or Input Monitoring permission is needed.
 /// Runs one scan at a time. A point that arrives during a scan replaces the queued one.
 @MainActor
@@ -35,10 +43,13 @@ final class Scanner {
     private let lookup: Lookup
     private let capturer = ScreenCapturer()
     private var state = ScanState.idle
-    /// The cursor at the last scan, or while the modifier is up. A scan needs 3 pt of movement from here,
-    /// so pressing Shift with a still mouse (typing a capital) never scans.
+    /// The cursor at the last scan, or while the modifier is up. After the press, a scan needs 3 pt of movement from here.
     private var anchor: CGPoint?
     private var askedForAccess = false
+    private var wasHeld = false
+    /// System uptime when the modifier last went down, and when a scan last showed the popup.
+    private var pressedAt: TimeInterval = 0
+    private var shownAt: TimeInterval = 0
 
     init(popup: Popup, lookup: Lookup) {
         self.popup = popup
@@ -61,11 +72,24 @@ final class Scanner {
         let pressed = NSEvent.pressedMouseButtons != 0
         if pressed, !popup.contains(mouse) { popup.hide() }
         let held = CGEventSource.flagsState(.combinedSessionState).intersection(modifierFlags) == ScanModifier.current.flag
+        let justPressed = held && !wasHeld
+        wasHeld = held
+        if justPressed {
+            pressedAt = ProcessInfo.processInfo.systemUptime
+                - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
+        }
+        // A key typed while the modifier is down means it was for typing (Shift for a capital), so drop this press's popup.
+        if held, shownAt > pressedAt, lastKeyDown > pressedAt {
+            popup.hide()
+            shownAt = 0
+        }
         guard held, !pressed, !popup.contains(mouse), let anchor else {
             anchor = p
             return
         }
-        guard hypot(p.x - anchor.x, p.y - anchor.y) >= 3 else { return }
+        // Like Yomitan, pressing the modifier scans at once, unless the user was just typing.
+        let scanOnPress = justPressed && lastKeyDown < pressedAt - typingPause
+        guard scanOnPress || hypot(p.x - anchor.x, p.y - anchor.y) >= 3 else { return }
         self.anchor = p
         guard CGPreflightScreenCaptureAccess() else {
             if !askedForAccess {
@@ -83,7 +107,12 @@ final class Scanner {
     private func run(_ p: CGPoint) {
         state = .running(next: nil)
         Task {
-            popup.show(await content(at: p))
+            let content = await content(at: p)
+            // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
+            if lastKeyDown <= pressedAt {
+                popup.show(content)
+                if content != nil { shownAt = ProcessInfo.processInfo.systemUptime }
+            }
             if case .running(let next?) = state { run(next) } else { state = .idle }
         }
     }
