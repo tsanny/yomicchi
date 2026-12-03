@@ -55,6 +55,12 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// The word asked for last, so an older download does not play over it.
     private var wantedAudio = ""
 
+    /// "Play Audio Automatically" in the menu. Off by default, as in Yomitan.
+    static var autoPlay: Bool {
+        get { UserDefaults.standard.bool(forKey: "autoPlayAudio") }
+        set { UserDefaults.standard.set(newValue, forKey: "autoPlayAudio") }
+    }
+
     init(lookup: Lookup) {
         self.lookup = lookup
         let config = WKWebViewConfiguration()
@@ -115,6 +121,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         escape.isActive = true
         if !samePage {
             fillAnkiButtons()
+            if Popup.autoPlay { playAudio(entry: 0) }
         }
     }
 
@@ -189,6 +196,7 @@ final class Popup: NSObject, WKNavigationDelegate {
             current = content
             generation += 1
             load(content.html)
+            if Popup.autoPlay { playAudio(entry: 0) }
         }
     }
 

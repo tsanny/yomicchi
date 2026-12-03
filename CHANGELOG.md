@@ -8,7 +8,7 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 - Yomicchi pauses over the windows of browsers that have Yomitan, so you do not get two popups. It finds Yomitan in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp. To scan in those browsers too, turn off **Pause in Browsers with Yomitan** in the menu.
 - Update check. Yomicchi asks GitHub for the latest release once a day, and the menu shows **Update to <version>…** when there is a new one. **Check for Updates…** checks now. To turn off the daily check, run `defaults write dev.yomicchi.app checkForUpdates -bool false`.
-- **🔊** next to each popup entry plays the word's audio, as in Yomitan. It changes to **🔇** when no source has the word.
+- **🔊** next to each popup entry plays the word's audio, as in Yomitan. It changes to **🔇** when no source has the word. **Play Audio Automatically** in the menu plays the first entry of each new popup. It is off by default.
 - JapanesePod101 is an audio source, as in Yomitan. It is the default when **Anki Settings… > Audio** lists no sources. Notes with `{audio}` get the same audio as **🔊**. A Yomitan settings import now keeps it too.
 - `yomi audio <term>` prints the audio that **🔊** would play.
 - **Dictionaries…** in the menu opens one window for your dictionaries. Download the recommended dictionaries (JMdict, JMnedict, and the JPDB and BCCWJ frequency lists) with one click, import zip files, delete a dictionary, and change the order. As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first.
