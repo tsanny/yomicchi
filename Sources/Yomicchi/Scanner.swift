@@ -105,10 +105,8 @@ final class Scanner {
             }
             guard result.matchLength > 0 else { return nil }
             let scan = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: documentTitle(at: p))
-            // Bounded by AnkiConnect's 1 s timeout; a refused connection on localhost returns at once.
-            let states = Mining.states(result, query: hit.lookupText, scan: scan, settings: loadAnkiSettings())
-            return PopupContent(html: Renderer.html(result, anki: states), anchor: hit.highlight(result.matchLength),
-                                result: result, query: hit.lookupText, scan: scan, states: states)
+            return PopupContent(html: Renderer.html(result), anchor: hit.highlight(result.matchLength),
+                                result: result, query: hit.lookupText, scan: scan)
         } catch {
             NSLog("Yomicchi: scan failed: %@", "\(error)" as NSString)
             return nil
