@@ -94,6 +94,12 @@ If you downloaded the app:
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
+Yomicchi checks for a new release about 10 seconds after it starts and then once a day. When there is one, the menu shows **Update to <version>…**, which tells you how to update. To check now, click **Check for Updates…**. To turn off the automatic check, run this command:
+
+```sh
+defaults write dev.yomicchi.app checkForUpdates -bool false
+```
+
 ## Use
 
 Point at Japanese text and press **Shift** by itself. A popup shows the dictionary entries for the word under the pointer, and a box marks the matched text. Keep Shift down and move the pointer to look up other words.
@@ -107,7 +113,7 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 
 ## How it works and why it needs Screen Recording
 
-**Yomicchi does not record your screen, does not save screenshots, and sends nothing to the internet on its own.**
+**Yomicchi does not record your screen, does not save screenshots, and sends nothing to the internet on its own, except a version check that you can turn off.**
 
 Yomicchi must see the pixels under the pointer to read them, and macOS gives that access only through the Screen Recording permission. These are the exact limits. You can check each one in [`Scanner.swift`](Sources/Yomicchi/Scanner.swift), [`OCR.swift`](Sources/Yomicchi/OCR.swift), and [`Capture.swift`](Sources/Yomicchi/Capture.swift).
 
@@ -116,7 +122,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
 - **What happens to the image.** Apple's Vision framework reads the text on your Mac. The image stays in memory for the current popup, and Yomicchi never writes it to disk. The image leaves Yomicchi only if you click **＋** and your Anki template uses `{screenshot}`. The default Lapis setup does not. Then the image goes to Anki through AnkiConnect, which runs on your Mac.
 - **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field. It also reads which app owns that window, to pause in browsers with Yomitan.
 - **Browser profiles.** To find Yomitan, Yomicchi lists the profile folders of each browser and checks whether Yomitan's extension folder or file is in them. It reads nothing in those folders.
-- **The network.** Yomicchi connects only to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. There are no analytics, no telemetry, and no update checks. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
+- **The network.** Yomicchi connects only to GitHub for the update check and to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. To check for updates, it asks GitHub for the latest release version (`https://api.github.com/repos/tsanny/yomicchi/releases/latest`) about 10 seconds after it starts and then once a day. The request has no personal data, and its user agent is `Yomicchi/<version>`. [Update Yomicchi](#update-yomicchi) shows how to turn it off. There are no analytics and no telemetry. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
 - **No Accessibility permission and no keylogging.** Yomicchi reads which modifier keys are down, through `CGEventSource.flagsState`, and how long ago any key was pressed, through `CGEventSource.secondsSinceLastEventType`, so that pressing Shift while you type does not scan. Neither needs a permission, and neither tells Yomicchi which keys you type.
