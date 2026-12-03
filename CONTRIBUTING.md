@@ -32,7 +32,7 @@ swift build
 .build/debug/Yomicchi --selftest
 ```
 
-`yomi selftest` checks the deinflection rules against Yomitan's test cases, the furigana distribution, the Anki markers, the Yomitan settings import, and the HTML sanitizer. If JMdict is imported in the default database (`~/Library/Application Support/Yomicchi/`), it also checks seven lookups. To use another database, add `--db <path>`. `Yomicchi --selftest` checks the scan and popup geometry and the Yomitan detection in a temporary folder.
+`yomi selftest` checks the deinflection rules against Yomitan's test cases, the furigana distribution, the Anki markers, the Yomitan settings import, and the HTML sanitizer. If JMdict is imported in the default database (`~/Library/Application Support/Yomicchi/`), it also checks seven lookups. To use another database, add `--db <path>`. `Yomicchi --selftest` checks the scan and popup geometry, the update decision, and the Yomitan detection in a temporary folder.
 
 To run the full check that CI runs, use this script:
 
@@ -92,13 +92,15 @@ cat /tmp/yomicchi-access.txt
 
 The first command prints every line with a rectangle for each character. With `x y`, it also prints the character at that pixel and the text that the lookup gets. With `--lookup`, it looks the text up in the app's database.
 
-## Check the browser pause
+## Check the update check and the browser pause
 
 ```sh
+.build/debug/Yomicchi --check-update
+.build/debug/Yomicchi --check-update 0.1.0
 .build/debug/Yomicchi --browsers 300 400
 ```
 
-`--browsers` prints which browsers have Yomitan. With `x y` (screen points from the top left), it also prints the app of the window at that point and whether a scan there pauses.
+`--check-update` asks the GitHub API for the latest release and prints the decision. A version after it stands in for the version of the build. `--browsers` prints which browsers have Yomitan. With `x y` (screen points from the top left), it also prints the app of the window at that point and whether a scan there pauses.
 
 ## Test without Anki
 

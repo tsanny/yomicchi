@@ -113,8 +113,25 @@ private func runOCRCommand(_ args: [String]) async {
     }
 }
 
-/// Yomitan detection in a fake Application Support folder.
-private func selfTestBrowsers() {
+/// The update decision, the install kind, and Yomitan detection in a fake Application Support folder.
+private func selfTestUpdateAndBrowsers() {
+    let v = { (text: String) in Version(text)! }
+    precondition(v("v0.1.2") > v("0.1.1") && v("v0.2.0") > v("0.1.9") && v("v1.0.0") > v("0.9.9") && v("v0.1.10") > v("0.1.9"))
+    precondition(v("v0.1.1") == v("0.1.1") && v("0.1.1-4-g918b170") == v("0.1.1"))
+    precondition(Version("0.0.0-dev") == nil && Version("dev") == nil && Version("0.1") == nil)
+    precondition(UpdateDecision(current: "0.1.1", latest: v("v0.1.2")) == .available(v("0.1.2")))
+    precondition(UpdateDecision(current: "0.1.1", latest: v("v0.2.0")) == .available(v("0.2.0")))
+    precondition(UpdateDecision(current: "0.1.1", latest: v("v1.0.0")) == .available(v("1.0.0")))
+    precondition(UpdateDecision(current: "0.1.1", latest: v("v0.1.1")) == .upToDate)
+    precondition(UpdateDecision(current: "0.1.1-4-g918b170", latest: v("v0.1.1")) == .upToDate)
+    precondition(UpdateDecision(current: "0.1.1-4-g918b170", latest: v("v0.1.2")) == .available(v("0.1.2")))
+    precondition(UpdateDecision(current: "0.1.2", latest: v("v0.1.1")) == .upToDate)
+    precondition(UpdateDecision(current: "0.0.0-dev", latest: v("v0.1.1")) == .devBuild)
+    let wheel = "lib/python3.12/site-packages/yomicchi/Yomicchi.app"
+    precondition(Install(appPath: "/Applications/Yomicchi.app") == .diskImage)
+    precondition(Install(appPath: "/Users/a/.local/pipx/venvs/yomicchi/" + wheel) == .pipx)
+    precondition(Install(appPath: "/Users/a/.local/share/uv/tools/yomicchi/" + wheel) == .uv)
+
     let fm = FileManager.default
     let support = fm.temporaryDirectory.appendingPathComponent("yomicchi-selftest-\(getpid())")
     defer { try? fm.removeItem(at: support) }
@@ -129,9 +146,9 @@ private func selfTestBrowsers() {
     precondition(Browser.withYomitan(in: support).map(\.name) == ["Chrome", "Opera", "Firefox"])
 }
 
-/// `--selftest`: the geometry and detection logic, checked with preconditions so release builds keep them.
+/// `--selftest`: the geometry, update and detection logic, checked with preconditions so release builds keep them.
 private func selfTest() {
-    selfTestBrowsers()
+    selfTestUpdateAndBrowsers()
     let capture = CGRect(x: 100, y: 200, width: 800, height: 100)
     precondition(globalRect(CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5), in: capture)
                  == CGRect(x: 500, y: 250, width: 200, height: 50))
@@ -156,6 +173,26 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+case "--check-update":
+    // `--check-update [version]`: asks the real GitHub API. A version given here stands in for this build's.
+    let current = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : Version.currentText
+    Task {
+        do {
+            let latest = try await fetchLatestVersion()
+            let install = Install(appPath: Bundle.main.bundlePath)
+            print("current: \(current)\nlatest: \(latest)\ninstall: \(install), \(install.upgradeCommand ?? "release page")")
+            switch UpdateDecision(current: current, latest: latest) {
+            case .devBuild: print("decision: development build, no update check")
+            case .upToDate: print("decision: up to date")
+            case .available(let version): print("decision: update to \(version)")
+            }
+            exit(0)
+        } catch {
+            print("error: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+    dispatchMain()
 case "--browsers":
     // `--browsers [x y]`: where Yomitan is installed, then the window under x y (CG global) and whether a scan there pauses.
     let paused = Set(Browser.withYomitan().flatMap(\.bundleIDs))
