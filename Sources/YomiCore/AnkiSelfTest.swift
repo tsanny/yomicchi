@@ -91,6 +91,18 @@ extension SelfTest {
               "Expression={expression}|MainDefinition={single-glossary-jmdict-2026-11-29}|Sentence={cloze-prefix}<b>{cloze-body}</b>{cloze-suffix}|SentenceFurigana=|IsClickCard=T|Picture=")
         let generic = AnkiMarkers.defaultFields(for: ["Front", "Back"], dictionaries: [])
         check("generic mapping", generic.map { "\($0.name)=\($0.template)" }.joined(separator: "|"), "Front={expression}|Back=")
+
+        // anki.json before typed sources held only custom JSON URLs.
+        let old = try? JSONDecoder().decode(AnkiSettings.self, from: Data(#"{"deck":"D","audioSources":["http://localhost:8770/?term={term}"]}"#.utf8))
+        check("old anki.json audio sources", "\(old?.audioSources ?? [])", "\([AudioSource.customJSON("http://localhost:8770/?term={term}")])")
+        var saved = AnkiSettings()
+        saved.audioSources = [.jpod101, .customJSON("http://x/{term}")]
+        let reloaded = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode(AnkiSettings.self, from: $0) }
+        check("audio sources round trip", "\(reloaded?.audioSources ?? [])", "\(saved.audioSources)")
+        check("jpod101 kanji word", AudioSource.jpod101URL(term: "食べる", reading: "たべる").query ?? "",
+              "kanji=%E9%A3%9F%E3%81%B9%E3%82%8B&kana=%E3%81%9F%E3%81%B9%E3%82%8B")
+        check("jpod101 kana-only word", AudioSource.jpod101URL(term: "ありがとう", reading: "ありがとう").query ?? "",
+              "kana=%E3%81%82%E3%82%8A%E3%81%8C%E3%81%A8%E3%81%86")
         return failures
     }
 }

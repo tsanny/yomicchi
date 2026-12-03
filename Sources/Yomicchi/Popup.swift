@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import WebKit
 import YomiCore
 
@@ -12,9 +13,11 @@ struct PopupContent: Sendable {
     var query = ""
     var scan: ScanContext? = nil
     var states: [AnkiButtonState]? = nil
+    /// Entries whose 🔊 found no audio.
+    var noAudio: Set<Int> = []
 
     /// The page with the buttons known so far.
-    var page: String { result.map { Renderer.html($0, anki: states) } ?? html }
+    var page: String { result.map { Renderer.html($0, anki: states, noAudio: noAudio) } ?? html }
 }
 
 private let popupSize = NSSize(width: 420, height: 300)
@@ -47,6 +50,10 @@ final class Popup: NSObject, WKNavigationDelegate {
     private var generation = 0
     /// Escape closes the popup, the same as a click outside it.
     private lazy var escape = EscapeKey { [weak self] in self?.hide() }
+    /// The last clip, kept so 🔊 can replay it without a download.
+    private var player: (key: String, player: AVAudioPlayer)?
+    /// The word asked for last, so an older download does not play over it.
+    private var wantedAudio = ""
 
     init(lookup: Lookup) {
         self.lookup = lookup
@@ -92,6 +99,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         // Same entries, such as another point on the same word: keep the buttons and any Anki reply still on its way.
         if samePage {
             content.states = current?.states
+            content.noAudio = current?.noAudio ?? []
         } else {
             generation += 1
         }
@@ -126,6 +134,7 @@ final class Popup: NSObject, WKNavigationDelegate {
 
     func hide() {
         escape.isActive = false
+        player?.player.stop()
         panel.orderOut(nil)
         highlight.orderOut(nil)
         loadedHTML = nil
@@ -155,6 +164,8 @@ final class Popup: NSObject, WKNavigationDelegate {
             if let q = items.first(where: { $0.name == "q" })?.value { lookUp(q) }
         case "anki":
             if let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) { anki(url.path, entry: entry) }
+        case "audio":
+            if let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) { playAudio(entry: entry) }
         default:
             break
         }
@@ -202,10 +213,44 @@ final class Popup: NSObject, WKNavigationDelegate {
                     return .error(error.localizedDescription)
                 }
             }.value
-            guard let state, page == generation, var states = current?.states, states.indices.contains(index) else { return }
+            guard let state, page == generation, var shown = current, var states = shown.states, states.indices.contains(index) else { return }
             states[index] = state
-            current?.states = states
-            load(Renderer.html(result, anki: states))
+            shown.states = states
+            current = shown
+            load(shown.page)
+        }
+    }
+
+    /// 🔊 plays the entry's audio, from the sources in the Anki settings. With none found it turns into 🔇.
+    /// A newer page or a hidden popup drops a clip that is still downloading.
+    private func playAudio(entry index: Int) {
+        guard let result = current?.result, result.entries.indices.contains(index) else { return }
+        let entry = result.entries[index]
+        let key = entry.term + "\u{0}" + entry.reading
+        wantedAudio = key
+        player?.player.stop()
+        if let player, player.key == key {
+            player.player.currentTime = 0
+            player.player.play()
+            return
+        }
+        let page = generation
+        let sources = loadAnkiSettings().audioSources
+        Task {
+            let clip = await Task.detached { AudioSource.firstClip(term: entry.term, reading: entry.reading, sources: sources) }.value
+            guard page == generation else { return }
+            guard let clip, let audio = try? AVAudioPlayer(data: clip.data) else {
+                if var shown = current {
+                    shown.noAudio.insert(index)
+                    current = shown
+                    load(shown.page)
+                }
+                return
+            }
+            guard wantedAudio == key else { return }
+            player?.player.stop()
+            player = (key, audio)
+            audio.play()
         }
     }
 

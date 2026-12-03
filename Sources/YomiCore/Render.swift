@@ -35,9 +35,11 @@ extension Renderer {
     .img{color:var(--muted)}
     a{color:var(--accent);text-decoration:none}
     .msg{display:flex;align-items:center;justify-content:center;min-height:64px;padding:12px;color:var(--muted);text-align:center}
-    .head{position:relative}
-    .head.anki{padding-right:26px}
-    .anki-btn{position:absolute;right:0;top:4px;width:22px;height:22px;line-height:22px;text-align:center;border-radius:5px;font-size:15px;background:var(--chip)}
+    .head{position:relative;padding-right:26px}
+    .head.anki{padding-right:52px}
+    .audio-btn,.anki-btn{position:absolute;right:0;top:4px;width:22px;height:22px;line-height:22px;text-align:center;border-radius:5px;font-size:15px;background:var(--chip)}
+    .anki-btn{right:26px}
+    .audio-btn.none{cursor:help}
     .anki-btn.added{color:#1f9d55}
     .anki-btn.error{color:#d93025;cursor:help}
     """
@@ -66,10 +68,13 @@ extension Renderer {
         return out
     }
 
-    static func resultPage(_ result: LookupResult, anki: [AnkiButtonState]? = nil) -> String {
+    static func resultPage(_ result: LookupResult, anki: [AnkiButtonState]? = nil, noAudio: Set<Int> = []) -> String {
         if result.entries.isEmpty { return page("<div class=\"msg\">No results</div>") }
         return page(result.entries.enumerated().map { i, e in
-            entryHTML(e, button: anki.map { buttonHTML(i < $0.count ? $0[i] : nil, entry: i) })
+            let audio = noAudio.contains(i)
+                ? "<span class=\"audio-btn none\" title=\"No audio found\">🔇</span>"
+                : "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=\(i)\" title=\"Play audio\">🔊</a>"
+            return entryHTML(e, audio: audio, button: anki.map { buttonHTML(i < $0.count ? $0[i] : nil, entry: i) })
         }.joined())
     }
 
@@ -82,12 +87,12 @@ extension Renderer {
         }
     }
 
-    private static func entryHTML(_ e: TermEntry, button: String?) -> String {
+    private static func entryHTML(_ e: TermEntry, audio: String, button: String?) -> String {
         let term = e.reading == e.term
             ? escape(e.term)
             : "<ruby>\(escape(e.term))<rt>\(escape(e.reading))</rt></ruby>"
         let head = button.map { $0.isEmpty ? "head" : "head anki" } ?? "head"
-        var out = "<div class=\"entry\"><div class=\"\(head)\">\(button ?? "")<span class=\"term\">\(term)</span>"
+        var out = "<div class=\"entry\"><div class=\"\(head)\">\(audio)\(button ?? "")<span class=\"term\">\(term)</span>"
         for f in e.frequencies {
             out += "<span class=\"freq\"><b>\(escape(f.dictionary))</b> \(escape(f.display))</span>"
         }
@@ -359,6 +364,11 @@ extension SelfTest {
             "style=\"color:red;margin-top:0.5em;list-style-type:&#39;➡️ &#39;\"",
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }
+        let muted = Renderer.html(LookupResult(entries: [entry, entry], matchLength: 1), anki: [.add, .add], noAudio: [0])
+        failures += ["title=\"No audio found\">🔇</span><a class=\"anki-btn\" href=\"yomicchi://anki/add?entry=0\"",
+                     "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=1\""]
+            .filter { !muted.contains($0) }.map { "missing \($0)" }
+        if muted.contains("yomicchi://audio?entry=0") { failures.append("no-audio entry still links to audio") }
         return failures
     }
 }

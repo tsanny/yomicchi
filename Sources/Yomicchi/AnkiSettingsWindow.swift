@@ -113,8 +113,8 @@ struct AnkiSettingsView: View {
     }
 
     private var audioSources: Binding<String> {
-        Binding(get: { model.settings.audioSources.joined(separator: "\n") },
-                set: { model.settings.audioSources = $0.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } })
+        Binding(get: { model.settings.audioSources.map(\.text).joined(separator: "\n") },
+                set: { model.settings.audioSources = $0.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map(AudioSource.init) })
     }
 
     var body: some View {
@@ -162,7 +162,7 @@ struct AnkiSettingsView: View {
                     }
                 }
                 Section("Audio") {
-                    TextField("Custom JSON sources", text: audioSources, prompt: Text("One URL per line, with {term} and {reading}"), axis: .vertical)
+                    TextField("Sources", text: audioSources, prompt: Text("jpod101 when empty. One per line: jpod101 or a custom JSON URL with {term} and {reading}"), axis: .vertical)
                         .lineLimit(2...4)
                 }
             }
