@@ -103,6 +103,7 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 - To look up a word in a definition, click its link. The new entry opens in the same popup.
 - You can select and copy text in the popup.
 - To close the popup, click outside it or press Escape.
+- If Yomitan is installed in a browser, Yomicchi does nothing over that browser's windows, so you do not get two popups. Hold the pointer on **Pause in Browsers with Yomitan** in the menu to see which browsers have Yomitan. To scan in those browsers too, turn the item off. Yomicchi finds Yomitan from the Chrome Web Store, the Edge Add-ons store, and Firefox Add-ons in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp.
 
 ## How it works and why it needs Screen Recording
 
@@ -110,10 +111,11 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 
 Yomicchi must see the pixels under the pointer to read them, and macOS gives that access only through the Screen Recording permission. These are the exact limits. You can check each one in [`Scanner.swift`](Sources/Yomicchi/Scanner.swift), [`OCR.swift`](Sources/Yomicchi/OCR.swift), and [`Capture.swift`](Sources/Yomicchi/Capture.swift).
 
-- **When it looks.** Only while you hold the scan key by itself, with no mouse button down: once when you press the key, unless you typed in the last second, and again each time the pointer moves at least 3 points. When the key is up, Yomicchi captures nothing.
+- **When it looks.** Only while you hold the scan key by itself, with no mouse button down: once when you press the key, unless you typed in the last second, and again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing. When the key is up, Yomicchi captures nothing.
 - **What it captures.** One still image of a small area around the pointer. First it takes an 800 × 100 point strip. Only if the strip has no text at all, it takes a 240 × 700 point column for vertical text. It uses the ScreenCaptureKit call for one image (`SCScreenshotManager.captureImage`), not a video stream. The pointer and Yomicchi's own popup are left out of the image.
 - **What happens to the image.** Apple's Vision framework reads the text on your Mac. The image stays in memory for the current popup, and Yomicchi never writes it to disk. The image leaves Yomicchi only if you click **＋** and your Anki template uses `{screenshot}`. The default Lapis setup does not. Then the image goes to Anki through AnkiConnect, which runs on your Mac.
-- **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field.
+- **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field. It also reads which app owns that window, to pause in browsers with Yomitan.
+- **Browser profiles.** To find Yomitan, Yomicchi lists the profile folders of each browser and checks whether Yomitan's extension folder or file is in them. It reads nothing in those folders.
 - **The network.** Yomicchi connects only to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It requests an audio source URL that you added only when you add a note whose template uses `{audio}`. There are no analytics, no telemetry, and no update checks. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in Anki notes is a file that AnkiConnect downloads from an audio source that you add. It has nothing to do with system audio.
@@ -174,7 +176,7 @@ Live Text makes text in photos selectable in apps such as Preview, Photos, and S
 
 ### How is it different from Yomitan?
 
-Yomitan reads the text of web pages in the browser, so it never misreads a character. Yomicchi reads pixels, so it also works outside the browser, but Apple Vision can misread a character. Both use the same dictionaries. In the browser, Yomitan is the better choice.
+Yomitan reads the text of web pages in the browser, so it never misreads a character. Yomicchi reads pixels, so it also works outside the browser, but Apple Vision can misread a character. Both use the same dictionaries. In the browser, Yomitan is the better choice, so Yomicchi pauses in browsers where Yomitan is installed.
 
 ### Which dictionaries work?
 

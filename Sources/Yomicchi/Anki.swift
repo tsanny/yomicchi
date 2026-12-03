@@ -21,16 +21,27 @@ struct ScanContext: @unchecked Sendable { // CGImage is immutable
     let documentTitle: String
 }
 
-/// The title of the front-most normal window under `p` (CG global), or its app's name when it has none.
-func documentTitle(at p: CGPoint) -> String {
+/// A window on screen, as CGWindowListCopyWindowInfo gives it.
+struct ScreenWindow {
+    let pid: pid_t
+    let owner: String
+    let title: String
+
+    /// The title, or the app's name when the window has none.
+    var documentTitle: String { title.isEmpty ? owner : title }
+    var bundleID: String? { NSRunningApplication(processIdentifier: pid)?.bundleIdentifier }
+}
+
+/// The front-most normal window under `p` (CG global) that is not Yomicchi's.
+func frontWindow(at p: CGPoint) -> ScreenWindow? {
     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-    for w in windows where w[kCGWindowLayer as String] as? Int == 0 && w[kCGWindowOwnerPID as String] as? Int32 != getpid() {
-        guard let bounds = w[kCGWindowBounds as String], let rect = CGRect(dictionaryRepresentation: bounds as! CFDictionary),
+    for w in windows where w[kCGWindowLayer as String] as? Int == 0 {
+        guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+              let bounds = w[kCGWindowBounds as String], let rect = CGRect(dictionaryRepresentation: bounds as! CFDictionary),
               rect.contains(p) else { continue }
-        let name = w[kCGWindowName as String] as? String ?? ""
-        return name.isEmpty ? w[kCGWindowOwnerName as String] as? String ?? "" : name
+        return ScreenWindow(pid: pid, owner: w[kCGWindowOwnerName as String] as? String ?? "", title: w[kCGWindowName as String] as? String ?? "")
     }
-    return ""
+    return nil
 }
 
 private func pngData(_ image: CGImage) -> Data? {

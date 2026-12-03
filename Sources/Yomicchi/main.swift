@@ -113,8 +113,25 @@ private func runOCRCommand(_ args: [String]) async {
     }
 }
 
-/// `--selftest`: the pure geometry, checked with preconditions so release builds keep them.
+/// Yomitan detection in a fake Application Support folder.
+private func selfTestBrowsers() {
+    let fm = FileManager.default
+    let support = fm.temporaryDirectory.appendingPathComponent("yomicchi-selftest-\(getpid())")
+    defer { try? fm.removeItem(at: support) }
+    for dir in ["Google/Chrome/Profile 2/Extensions/likgccmbimhjbgkjambclfkhldnlhbnn/25.1_0",
+                "com.operasoftware.Opera/Extensions/likgccmbimhjbgkjambclfkhldnlhbnn",
+                "Microsoft Edge/Default/Extensions/aaaabbbbccccddddeeeeffffgggghhhh",
+                "zen/Profiles/x.Default (release)/extensions",
+                "Firefox/Profiles/abc.default-release/extensions"] {
+        try! fm.createDirectory(at: support.appendingPathComponent(dir), withIntermediateDirectories: true)
+    }
+    fm.createFile(atPath: support.appendingPathComponent("Firefox/Profiles/abc.default-release/extensions/{6b733b82-9261-47ee-a595-2dda294a4d08}.xpi").path, contents: Data())
+    precondition(Browser.withYomitan(in: support).map(\.name) == ["Chrome", "Opera", "Firefox"])
+}
+
+/// `--selftest`: the geometry and detection logic, checked with preconditions so release builds keep them.
 private func selfTest() {
+    selfTestBrowsers()
     let capture = CGRect(x: 100, y: 200, width: 800, height: 100)
     precondition(globalRect(CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5), in: capture)
                  == CGRect(x: 500, y: 250, width: 200, height: 50))
@@ -139,6 +156,19 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+case "--browsers":
+    // `--browsers [x y]`: where Yomitan is installed, then the window under x y (CG global) and whether a scan there pauses.
+    let paused = Set(Browser.withYomitan().flatMap(\.bundleIDs))
+    for browser in Browser.all {
+        let root = Browser.supportURL.appendingPathComponent(browser.root).path
+        print("\(browser.name): \(!FileManager.default.fileExists(atPath: root) ? "no profiles" : browser.hasYomitan() ? "Yomitan" : "no Yomitan")")
+    }
+    let args = CommandLine.arguments
+    if args.count == 4, let x = Double(args[2]), let y = Double(args[3]) {
+        guard let window = frontWindow(at: CGPoint(x: x, y: y)) else { print("no window at \(Int(x)),\(Int(y))"); break }
+        let id = window.bundleID ?? "?"
+        print("window at \(Int(x)),\(Int(y)): \(window.owner) (pid \(window.pid), \(id)), scan \(paused.contains(id) ? "paused" : "runs")")
+    }
 case "--screen-access":
     // Launch with `open --stdout <file> Yomicchi.app --args --screen-access`, so macOS checks the bundle and not the terminal.
     print("screen-access: \(CGPreflightScreenCaptureAccess() ? "granted" : "denied")")
