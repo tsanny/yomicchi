@@ -4,6 +4,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- Pointing between words or lines of horizontal text no longer runs the slower vertical text pass.
+
 ## [0.1.1] - 2026-12-02
 
 ### Added
