@@ -1,6 +1,6 @@
 import YomiCore
 
-let noDictionaryMessage = "No dictionary yet. Click the よ icon in the menu bar, choose Dictionaries…, and click Import…"
+let noDictionaryMessage = "No dictionary yet. Click the よ icon in the menu bar, choose Dictionaries…, and click Download next to JMdict."
 
 /// Owns the one Translator. The actor serializes lookups from scans and from popup links.
 actor Lookup {

@@ -8,7 +8,7 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 - Yomicchi pauses over the windows of browsers that have Yomitan, so you do not get two popups. It finds Yomitan in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp. To scan in those browsers too, turn off **Pause in Browsers with Yomitan** in the menu.
 - Update check. Yomicchi asks GitHub for the latest release once a day, and the menu shows **Update to <version>…** when there is a new one. **Check for Updates…** checks now. To turn off the daily check, run `defaults write dev.yomicchi.app checkForUpdates -bool false`.
-- **Dictionaries…** in the menu opens one window for your dictionaries. Import zip files, delete a dictionary, and change the order. As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first.
+- **Dictionaries…** in the menu opens one window for your dictionaries. Download the recommended dictionaries (JMdict, JMnedict, and the JPDB and BCCWJ frequency lists) with one click, import zip files, delete a dictionary, and change the order. As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first.
 
 ### Changed
 
