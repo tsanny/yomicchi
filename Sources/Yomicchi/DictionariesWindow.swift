@@ -73,7 +73,7 @@ final class DictionariesModel: ObservableObject {
         let alert = NSAlert()
         alert.messageText = "Delete “\(info.title)”?"
         let removed = info.termCount > 0 ? "its \(info.termCount.formatted()) terms" : "its frequency or pitch data"
-        alert.informativeText = "This removes \(removed) from Yomicchi. You can import it again later."
+        alert.informativeText = "This removes \(removed) from Yomicchi. You can download or import it again later."
         alert.addButton(withTitle: "Delete").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()
@@ -101,6 +101,18 @@ final class DictionariesModel: ObservableObject {
             }
         }
     }
+
+    func download(_ dictionary: RecommendedDictionary) {
+        run("Downloading \(dictionary.label)…") { store, update in
+            var shown = ""
+            try store.download(dictionary) { step, progress in
+                let status = "\(step) \(dictionary.label): \(Int(progress * 100))%"
+                guard status != shown else { return }
+                shown = status
+                update(status)
+            }
+        }
+    }
 }
 
 struct DictionariesView: View {
@@ -109,13 +121,14 @@ struct DictionariesView: View {
     private var busy: Bool { model.job != nil }
 
     var body: some View {
+        let titles = model.dictionaries.map(\.title)
         VStack(spacing: 0) {
             Form {
                 Section {
                     if let problem = model.problem {
                         Text(problem).foregroundStyle(.red)
                     } else if model.dictionaries.isEmpty {
-                        Text("No dictionaries yet. Click Import… to add a Yomitan dictionary zip.").foregroundStyle(.secondary)
+                        Text("No dictionaries yet. Download JMdict below, or import a Yomitan dictionary zip.").foregroundStyle(.secondary)
                     }
                     ForEach(Array(model.dictionaries.enumerated()), id: \.element.title) { i, info in
                         HStack {
@@ -138,6 +151,22 @@ struct DictionariesView: View {
                 } footer: {
                     Text("As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Recommended") {
+                    ForEach(RecommendedDictionary.all) { dictionary in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(dictionary.label)
+                                Text(dictionary.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if dictionary.installedTitle(in: titles) != nil {
+                                Label("Installed", systemImage: "checkmark").foregroundStyle(.secondary)
+                            } else {
+                                Button("Download") { model.download(dictionary) }.disabled(busy)
+                            }
+                        }
+                    }
                 }
             }
             .formStyle(.grouped)

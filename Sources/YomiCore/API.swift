@@ -99,6 +99,30 @@ public final class DictionaryStore: @unchecked Sendable {
 
     /// Moves a dictionary to `position` in the order (0 is first).
     public func moveDictionary(title: String, to position: Int) throws { try performMove(title: title, to: position) }
+
+    /// Downloads a recommended dictionary and imports it. `progress` gets "Downloading" or "Importing" and 0...1,
+    /// on any thread.
+    @discardableResult
+    public func download(_ dictionary: RecommendedDictionary, progress: @escaping (String, Double) -> Void = { _, _ in }) throws -> DictionaryInfo {
+        try performDownload(dictionary, progress: progress)
+    }
+}
+
+/// A dictionary that the Dictionaries window offers to download.
+public struct RecommendedDictionary: Sendable, Identifiable {
+    /// The title in its index.json, without the " [date]" that some titles end with.
+    public let name: String
+    public let label: String
+    public let summary: String
+    public let url: URL
+    public var id: String { name }
+
+    public static let all = recommendedDictionaries
+
+    /// The title of the installed copy among `titles`, if there is one.
+    public func installedTitle(in titles: [String]) -> String? {
+        titles.first { $0 == name || $0.hasPrefix(name + " [") }
+    }
 }
 
 /// Yomitan-style term lookup: substrings longest first, text variants, deinflection, part-of-speech filter, sort, group.

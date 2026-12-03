@@ -4,7 +4,7 @@ import YomiCore
 let usage = """
 usage: yomi import <zip>... [--db <path>]
        yomi lookup <text> [--db <path>] [--html [--anki add,added,error:message,...]]
-       yomi dictionaries [move <title> <position, 1 is first> | delete <title>] [--db <path>]
+       yomi dictionaries [move <title> <position, 1 is first> | delete <title> | download <\(RecommendedDictionary.all.map(\.name).joined(separator: "|"))>] [--db <path>]
        yomi selftest [--cases <path>] [--db <path>]
        yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
        yomi anki-import <yomitan-settings.json>
@@ -178,6 +178,15 @@ do {
             try store.moveDictionary(title: p[1], to: position - 1)
         case ("delete", 2):
             try store.deleteDictionary(title: p[1])
+        case ("download", 2):
+            guard let dictionary = RecommendedDictionary.all.first(where: { $0.name.lowercased().hasPrefix(p[1].lowercased()) }) else { fail(usage) }
+            let start = ContinuousClock.now
+            var shown = ""
+            let info = try store.download(dictionary) { step, _ in
+                if step != shown { FileHandle.standardError.write(Data("\(step) \(dictionary.url.lastPathComponent)\n".utf8)) }
+                shown = step
+            }
+            print("\(info.title): \(info.termCount) terms in \(String(format: "%.2f", ms(since: start) / 1000))s")
         default:
             fail(usage)
         }

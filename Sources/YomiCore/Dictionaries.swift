@@ -1,7 +1,20 @@
 import Foundation
 
-// Managing the imported dictionaries: their order and deleting one.
+// Managing the imported dictionaries: their order, deleting one, and downloading the recommended ones.
 // The order is Yomitan's dictionary order: lookups rank entries, definitions and frequencies by it.
+
+/// Verified 2026-12-03. The JMdict links follow the latest release; the frequency lists are Yomitan's
+/// (ext/data/recommended-dictionaries.json).
+let recommendedDictionaries = [
+    RecommendedDictionary(name: "JMdict", label: "JMdict (English)", summary: "Japanese–English dictionary. Start with this one.",
+                          url: URL(string: "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMdict_english.zip")!),
+    RecommendedDictionary(name: "JMnedict", label: "JMnedict", summary: "Names of people, places and companies.",
+                          url: URL(string: "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMnedict.zip")!),
+    RecommendedDictionary(name: "JPDBv2㋕", label: "JPDB frequency", summary: "How common a word is, from the jpdb.io corpus.",
+                          url: URL(string: "https://github.com/Kuuuube/yomitan-dictionaries/releases/download/yomitan-permalink/JPDB_v2.2_Frequency_Kana.zip")!),
+    RecommendedDictionary(name: "BCCWJ", label: "BCCWJ frequency", summary: "How common a word is in books, newspapers and blogs.",
+                          url: URL(string: "https://github.com/Kuuuube/yomitan-dictionaries/releases/download/yomitan-permalink/BCCWJ_SUW_LUW_combined.zip")!),
+]
 
 /// Databases from before sort_order get the column, and rows an older build added get their id, so the order
 /// starts as the import order. Writes only when something is missing, so opening a store never waits on an import.
@@ -49,6 +62,36 @@ extension DictionaryStore {
             }
         }
     }
+
+    func performDownload(_ dictionary: RecommendedDictionary, progress: @escaping (String, Double) -> Void) throws -> DictionaryInfo {
+        let zip = try downloadFile(dictionary.url) { progress("Downloading", $0) }
+        defer { try? FileManager.default.removeItem(at: zip) }
+        return try performImport(zip: zip) { progress("Importing", $0) }
+    }
+}
+
+/// Downloads `url` to a temporary file and waits for it. `progress` gets 0...1 on any thread.
+private func downloadFile(_ url: URL, progress: @escaping (Double) -> Void) throws -> URL {
+    final class Outcome: @unchecked Sendable { var result: Result<URL, Error>? }
+    let outcome = Outcome()
+    let done = DispatchSemaphore(value: 0)
+    let task = URLSession.shared.downloadTask(with: url) { file, response, error in
+        defer { done.signal() }
+        outcome.result = Result {
+            if let error { throw error }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard let file, status == 200 else { throw YomiError("cannot download \(url.lastPathComponent) (HTTP \(status))") }
+            // URLSession deletes `file` when this handler returns.
+            let kept = FileManager.default.temporaryDirectory.appendingPathComponent("yomicchi-download-\(UUID().uuidString).zip")
+            try FileManager.default.moveItem(at: file, to: kept)
+            return kept
+        }
+    }
+    let observation = task.progress.observe(\.fractionCompleted) { p, _ in progress(p.fractionCompleted) }
+    task.resume()
+    done.wait()
+    observation.invalidate()
+    return try outcome.result!.get()
 }
 
 extension SelfTest {
