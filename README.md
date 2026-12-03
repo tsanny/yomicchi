@@ -98,7 +98,7 @@ If you downloaded the app:
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
-Yomicchi checks for a new release about 10 seconds after it starts and then once a day. When there is one, the menu shows **Update to <version>…**, which tells you how to update. To check now, click **Check for Updates…**. To turn off the automatic check, run this command:
+Yomicchi checks for a new release about 10 seconds after it starts and then once a day. When there is one, the menu shows **Update to X.Y.Z…**, which tells you how to update. To check now, click **Check for Updates…**. To turn off the automatic check, run this command:
 
 ```sh
 defaults write dev.yomicchi.app checkForUpdates -bool false
