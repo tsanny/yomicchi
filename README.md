@@ -67,14 +67,14 @@ Yomicchi needs this permission to read the text under the pointer. [How it works
 
 If you skip these steps, the first scan asks for the permission.
 
-### Import a dictionary
+### Get a dictionary
 
 Yomicchi comes with no dictionary. It reads the same dictionary zip files as Yomitan.
 
-1. Download a Yomitan dictionary. For English definitions, get `JMdict_english.zip` from [JMdict for Yomitan](https://github.com/yomidevs/jmdict-yomitan/releases). The **Get Dictionaries…** menu item opens that page.
-2. In the Yomicchi menu, click **Import Dictionary…**, and select one or more `.zip` files.
+1. Download a Yomitan dictionary. For English definitions, get `JMdict_english.zip` from [JMdict for Yomitan](https://github.com/yomidevs/jmdict-yomitan/releases).
+2. In the Yomicchi menu, click **Dictionaries…**, then click **Import…**, and select one or more `.zip` files.
 
-The menu item shows the progress. The menu then lists your dictionaries.
+The window lists your dictionaries in order. As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first. To change the order, click the arrows. To remove a dictionary, click **Delete…**.
 
 ### Update Yomicchi
 

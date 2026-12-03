@@ -66,6 +66,7 @@ public final class DictionaryStore: @unchecked Sendable {
         self.url = url
         db = try SQLiteDB(path: url.path)
         try db.exec(storeSchema)
+        try migrateSortOrder(db)
     }
 
     /// Runs `body` with the shared connection, one caller at a time.
@@ -75,9 +76,10 @@ public final class DictionaryStore: @unchecked Sendable {
         return try body(db)
     }
 
+    /// In the user's order, which lookups rank by.
     public func dictionaries() throws -> [DictionaryInfo] {
         try withDB { db in
-            let st = try db.prepare("SELECT title, revision, term_count FROM dictionaries ORDER BY id")
+            let st = try db.prepare("SELECT title, revision, term_count FROM dictionaries ORDER BY sort_order, id")
             var out: [DictionaryInfo] = []
             while try st.step() {
                 out.append(DictionaryInfo(title: st.text(0), revision: st.text(1), termCount: Int(st.int(2))))
@@ -86,11 +88,17 @@ public final class DictionaryStore: @unchecked Sendable {
         }
     }
 
-    /// Imports a Yomitan dictionary zip. Re-importing the same title replaces it. `progress` gets 0...1.
+    /// Imports a Yomitan dictionary zip. A new title goes last; re-importing a title replaces it in place. `progress` gets 0...1.
     @discardableResult
     public func importDictionary(zip: URL, progress: (Double) -> Void = { _ in }) throws -> DictionaryInfo {
         try performImport(zip: zip, progress: progress)
     }
+
+    /// Deletes a dictionary and all of its rows.
+    public func deleteDictionary(title: String) throws { try performDelete(title: title) }
+
+    /// Moves a dictionary to `position` in the order (0 is first).
+    public func moveDictionary(title: String, to position: Int) throws { try performMove(title: title, to: position) }
 }
 
 /// Yomitan-style term lookup: substrings longest first, text variants, deinflection, part-of-speech filter, sort, group.

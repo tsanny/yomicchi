@@ -7,7 +7,7 @@ import Foundation
 let storeSchema = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
-CREATE TABLE IF NOT EXISTS dictionaries(id INTEGER PRIMARY KEY, title TEXT UNIQUE, revision TEXT, frequency_mode TEXT, term_count INTEGER);
+CREATE TABLE IF NOT EXISTS dictionaries(id INTEGER PRIMARY KEY, title TEXT UNIQUE, revision TEXT, frequency_mode TEXT, term_count INTEGER, sort_order INTEGER);
 CREATE TABLE IF NOT EXISTS terms(id INTEGER PRIMARY KEY, dict INTEGER, term TEXT, reading TEXT, def_tags TEXT, rules TEXT, score INTEGER, glossary TEXT, sequence INTEGER, term_tags TEXT);
 CREATE INDEX IF NOT EXISTS terms_term ON terms(term);
 CREATE INDEX IF NOT EXISTS terms_reading ON terms(reading);
@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS term_meta(dict INTEGER, term TEXT, mode TEXT, data TE
 CREATE INDEX IF NOT EXISTS term_meta_term ON term_meta(term);
 CREATE TABLE IF NOT EXISTS tags(dict INTEGER, name TEXT, category TEXT, sort_order INTEGER, notes TEXT, score INTEGER);
 """
+
+/// The tables that hold a dictionary's rows, keyed by `dict`.
+let contentTables = ["terms", "term_meta", "tags"]
 
 /// A JSON number that is not a boolean, as an integer.
 private func integer(_ value: Any?) -> Int64? {
@@ -91,10 +94,10 @@ extension DictionaryStore {
             if try find.step() {
                 dict = find.int(0)
                 find.reset()
-                for table in ["terms", "term_meta", "tags"] { try db.exec("DELETE FROM \(table) WHERE dict = \(dict)") }
+                for table in contentTables { try db.exec("DELETE FROM \(table) WHERE dict = \(dict)") }
             } else {
                 find.reset()
-                let insert = try db.prepare("INSERT INTO dictionaries(title) VALUES (?)")
+                let insert = try db.prepare("INSERT INTO dictionaries(title, sort_order) VALUES (?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM dictionaries))")
                 insert.bind(1, title)
                 try insert.run()
                 dict = db.lastInsertRowID

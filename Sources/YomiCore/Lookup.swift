@@ -18,6 +18,8 @@ private struct Candidate {
 private struct TermRow {
     let id: Int64
     let dict: Int64
+    /// The dictionary's position in the user's order.
+    let dictIndex: Int
     let term: String
     let reading: String
     let defTags: String
@@ -82,7 +84,10 @@ extension Translator {
             candidatesByText[c.deinflectedText, default: []].append(i)
         }
 
-        let (rows, dictionaries) = try store.withDB { db in (try fetchTerms(db, texts), try fetchDictionaries(db)) }
+        let (rows, dictionaries) = try store.withDB { db in
+            let dictionaries = try fetchDictionaries(db)
+            return (try fetchTerms(db, texts, dictionaries), dictionaries)
+        }
 
         // findTermsBulk: per text, term matches then reading matches, each row only for the first text that
         // finds it. Then _matchEntriesToDeinflections applies the part-of-speech filter.
@@ -172,7 +177,7 @@ private struct GroupedEntry {
     let textChain: Int
     let inflections: [[Int]]
     let exactMatch: Int
-    let dictionaryIndex: Int64
+    let dictionaryIndex: Int
     let score: Int64
     let rows: [TermRow]
     /// Rows in match order, before the definition sort. Yomitan flags redundant tags in this order.
@@ -191,12 +196,12 @@ private struct GroupedEntry {
         for e in entries { addUniqueChains(&chains, e.inflections) }
         inflections = chains
         exactMatch = entries.contains { $0.deinflectedText == $0.row.term } ? 1 : 0
-        dictionaryIndex = entries.map(\.row.dict).min()!
+        dictionaryIndex = entries.map(\.row.dictIndex).min()!
         score = entries.map(\.row.score).max()!
         unsortedRows = entries.map(\.row)
         // _sortTermDictionaryEntryDefinitions: dictionary order, then score, then original order.
         rows = entries.map(\.row).enumerated().sorted {
-            ($0.element.dict, -$0.element.score, $0.offset) < ($1.element.dict, -$1.element.score, $1.offset)
+            ($0.element.dictIndex, -$0.element.score, $0.offset) < ($1.element.dictIndex, -$1.element.score, $1.offset)
         }.map(\.element)
         self.order = order
     }
@@ -220,7 +225,7 @@ private func jsonArray(_ strings: [String]) throws -> String {
     String(decoding: try JSONSerialization.data(withJSONObject: strings), as: UTF8.self)
 }
 
-private func fetchTerms(_ db: SQLiteDB, _ texts: [String]) throws -> [TermRow] {
+private func fetchTerms(_ db: SQLiteDB, _ texts: [String], _ dictionaries: [Int64: DictionaryRow]) throws -> [TermRow] {
     let st = try db.prepare("""
         SELECT id, dict, term, reading, def_tags, rules, score, glossary, term_tags FROM terms
         WHERE term IN (SELECT value FROM json_each(?1)) OR reading IN (SELECT value FROM json_each(?1))
@@ -229,18 +234,25 @@ private func fetchTerms(_ db: SQLiteDB, _ texts: [String]) throws -> [TermRow] {
     st.bind(1, try jsonArray(texts))
     var rows: [TermRow] = []
     while try st.step() {
-        rows.append(TermRow(id: st.int(0), dict: st.int(1), term: st.text(2), reading: st.text(3),
+        rows.append(TermRow(id: st.int(0), dict: st.int(1), dictIndex: dictionaries[st.int(1)]?.index ?? Int.max, term: st.text(2), reading: st.text(3),
                             defTags: st.text(4), rules: st.text(5), score: st.int(6), glossary: st.text(7), termTags: st.text(8)))
     }
     return rows
 }
 
-func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: (title: String, frequencyMode: String?)] {
-    let st = try db.prepare("SELECT id, title, frequency_mode FROM dictionaries")
-    var out: [Int64: (title: String, frequencyMode: String?)] = [:]
+struct DictionaryRow {
+    let title: String
+    let frequencyMode: String?
+    /// Position in the user's order, as Yomitan's dictionaryIndex.
+    let index: Int
+}
+
+func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: DictionaryRow] {
+    let st = try db.prepare("SELECT id, title, frequency_mode FROM dictionaries ORDER BY sort_order, id")
+    var out: [Int64: DictionaryRow] = [:]
     while try st.step() {
         let mode = st.text(2)
-        out[st.int(0)] = (st.text(1), mode.isEmpty ? nil : mode)
+        out[st.int(0)] = DictionaryRow(title: st.text(1), frequencyMode: mode.isEmpty ? nil : mode, index: out.count)
     }
     return out
 }
@@ -298,11 +310,11 @@ private func redundantTags(_ rows: [TermRow], _ meta: [String: TagMeta]) -> [(In
 }
 
 /// Frequency rows by term, in dictionary order. `reading` is nil when the row applies to every reading.
-private func fetchFrequencies(_ db: SQLiteDB, _ terms: [String], _ dictionaries: [Int64: (title: String, frequencyMode: String?)]) throws -> [String: [(reading: String?, frequency: Frequency)]] {
+private func fetchFrequencies(_ db: SQLiteDB, _ terms: [String], _ dictionaries: [Int64: DictionaryRow]) throws -> [String: [(reading: String?, frequency: Frequency)]] {
     let st = try db.prepare("""
         SELECT dict, term, data FROM term_meta
         WHERE mode = 'freq' AND term IN (SELECT value FROM json_each(?1))
-        ORDER BY dict, rowid
+        ORDER BY (SELECT d.sort_order FROM dictionaries d WHERE d.id = term_meta.dict), dict, rowid
         """)
     st.bind(1, try jsonArray(terms))
     var out: [String: [(reading: String?, frequency: Frequency)]] = [:]
