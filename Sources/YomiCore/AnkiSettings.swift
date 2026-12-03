@@ -29,6 +29,8 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
     public var duplicateScope = DuplicateScope.collection
     /// Tried in order for the popup's 🔊 and for {audio}. Empty means jpod101.
     public var audioSources: [AudioSource] = []
+    /// Yomitan's audio.enableDefaultAudioSources: after audioSources, also try the defaults it lacks.
+    public var defaultAudioSources = true
     /// Yomitan's general.compactTags: glossaries drop repeated part-of-speech tags and dictionary names.
     public var compactTags = false
 
@@ -46,12 +48,19 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? d.tags
         duplicateScope = try c.decodeIfPresent(DuplicateScope.self, forKey: .duplicateScope) ?? d.duplicateScope
         audioSources = try c.decodeIfPresent([AudioSource].self, forKey: .audioSources) ?? d.audioSources
+        defaultAudioSources = try c.decodeIfPresent(Bool.self, forKey: .defaultAudioSources) ?? d.defaultAudioSources
         compactTags = try c.decodeIfPresent(Bool.self, forKey: .compactTags) ?? d.compactTags
     }
 
     /// ~/Library/Application Support/Yomicchi/anki.json
     public static var defaultURL: URL {
         DictionaryStore.defaultURL.deletingLastPathComponent().appendingPathComponent("anki.json")
+    }
+
+    /// The sources the popup and {audio} try: audioSources, then the defaults it lacks when defaultAudioSources is on.
+    public var audioSourcesToTry: [AudioSource] {
+        let sources = audioSources.isEmpty ? [.jpod101] : audioSources
+        return sources + (defaultAudioSources ? AudioSource.defaults.filter { !sources.contains($0) } : [])
     }
 
     /// A deck, a note type and at least one field with a template: enough to add notes.
@@ -106,8 +115,10 @@ extension AnkiSettings {
         settings.fields = AnkiMarkers.orderedLikeLapis(fields)
 
         let audio = profile["audio"] as? [String: Any] ?? [:]
+        // Options before v70 have no enableDefaultAudioSources, and Yomitan turns it on for them.
+        settings.defaultAudioSources = audio["enableDefaultAudioSources"] as? Bool ?? true
         // Sources Yomicchi does not have, such as text-to-speech, are left out.
-        let builtIn = { (type: String) in type == "jpod101" ? AudioSource.jpod101 : nil }
+        let builtIn = { (type: String) in AudioSource.defaults.first { $0.text == type } }
         if let sources = audio["sources"] as? [[String: Any]] {
             settings.audioSources = sources.compactMap { source in
                 let type = source["type"] as? String ?? ""

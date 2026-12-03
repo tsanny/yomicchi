@@ -162,8 +162,9 @@ struct AnkiSettingsView: View {
                     }
                 }
                 Section("Audio") {
-                    TextField("Sources", text: audioSources, prompt: Text("jpod101 when empty. One per line: jpod101 or a custom JSON URL with {term} and {reading}"), axis: .vertical)
+                    TextField("Sources", text: audioSources, prompt: Text("jpod101 when empty. One per line: jpod101, language-pod-101, jisho, or a custom JSON URL with {term} and {reading}"), axis: .vertical)
                         .lineLimit(2...4)
+                    Toggle("Also try JapanesePod101, LanguagePod101 and Jisho", isOn: $model.settings.defaultAudioSources)
                 }
             }
             .formStyle(.grouped)

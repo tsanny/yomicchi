@@ -243,7 +243,7 @@ final class Popup: NSObject, WKNavigationDelegate {
             return
         }
         let page = generation
-        let sources = loadAnkiSettings().audioSources
+        let sources = loadAnkiSettings().audioSourcesToTry
         Task {
             let clip = await Task.detached { AudioSource.firstClip(term: entry.term, reading: entry.reading, sources: sources) }.value
             guard page == generation else { return }

@@ -224,9 +224,9 @@ do {
         let term = opts.positional[0], reading = opts.values["reading"] ?? term
         let settings = try AnkiSettings.load(from: opts.values["anki-settings"].map { URL(fileURLWithPath: $0) } ?? AnkiSettings.defaultURL)
         if opts.flags.contains("store") {
-            let name = try AnkiConnect(settings, timeout: 5).storeAudio(term: term, reading: reading, sources: settings.audioSources)
+            let name = try AnkiConnect(settings, timeout: 5).storeAudio(term: term, reading: reading, sources: settings.audioSourcesToTry)
             print(name.map { "stored \($0) in Anki at \(settings.server)" } ?? "no audio")
-        } else if let clip = AudioSource.firstClip(term: term, reading: reading, sources: settings.audioSources) {
+        } else if let clip = AudioSource.firstClip(term: term, reading: reading, sources: settings.audioSourcesToTry) {
             print("\(clip.source.text): \(clip.url.absoluteString), \(clip.data.count) bytes, .\(clip.fileExtension)")
             if let out = opts.values["out"] { try clip.data.write(to: URL(fileURLWithPath: out)) }
         } else {
