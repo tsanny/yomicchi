@@ -4,6 +4,7 @@ import YomiCore
 let usage = """
 usage: yomi import <zip>... [--db <path>]
        yomi lookup <text> [--db <path>] [--html [--anki add,added,error:message,...]]
+       yomi dictionaries [move <title> <position, 1 is first> | delete <title>] [--db <path>]
        yomi selftest [--cases <path>] [--db <path>]
        yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
        yomi anki-import <yomitan-settings.json>
@@ -109,6 +110,11 @@ func selftest(casesPath: String, dbURL: URL) throws {
     for f in rendererFailures { print("  FAIL \(f)") }
     ok = ok && rendererFailures.isEmpty
 
+    let storeFailures = SelfTest.dictionaryStore()
+    print("dictionary order and delete: \(storeFailures.isEmpty ? "ok" : "FAIL")")
+    for f in storeFailures { print("  FAIL \(f)") }
+    ok = ok && storeFailures.isEmpty
+
     let store = try DictionaryStore(url: dbURL)
     if try store.dictionaries().contains(where: { $0.title.hasPrefix("JMdict") }) {
         let translator = try Translator(store: store)
@@ -162,6 +168,20 @@ do {
             let info = try store.importDictionary(zip: URL(fileURLWithPath: path))
             print("\(info.title): \(info.termCount) terms in \(String(format: "%.2f", ms(since: start) / 1000))s")
         }
+    case "dictionaries":
+        let store = try DictionaryStore(url: dbURL)
+        let p = opts.positional
+        switch (p.first, p.count) {
+        case (nil, _): break
+        case ("move", 3):
+            guard let position = Int(p[2]) else { fail(usage) }
+            try store.moveDictionary(title: p[1], to: position - 1)
+        case ("delete", 2):
+            try store.deleteDictionary(title: p[1])
+        default:
+            fail(usage)
+        }
+        for (i, d) in try store.dictionaries().enumerated() { print("\(i + 1). \(d.title) (\(d.revision), \(d.termCount) terms)") }
     case "lookup":
         guard opts.positional.count == 1 else { fail(usage) }
         try lookup(opts.positional[0], store: DictionaryStore(url: dbURL), html: opts.flags.contains("html"), anki: opts.values["anki"])

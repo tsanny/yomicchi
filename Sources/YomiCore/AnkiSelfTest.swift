@@ -8,8 +8,7 @@ extension SelfTest {
         let names = e.termTags + e.definitions.flatMap(\.tags)
         let (dictionaries, meta) = try translator.store.withDB { db in (try fetchDictionaries(db), try fetchTagMeta(db, names)) }
         let ids = Dictionary(dictionaries.map { ($0.value.title, $0.key) }, uniquingKeysWith: min)
-        let order = dictionaries.keys.sorted()
-        func index(_ title: String) -> Int { ids[title].flatMap(order.firstIndex) ?? 0 }
+        func index(_ title: String) -> Int { ids[title].flatMap { dictionaries[$0]?.index } ?? 0 }
         func tags(_ names: [String], _ dictionary: String) -> [[String: Any]] {
             names.map { name in
                 let m = ids[dictionary].flatMap { meta["\($0)\u{0}\(name)"] }

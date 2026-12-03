@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 import YomiCore
 
 /// The menu bar item and its menu. The menu is rebuilt on every open.
@@ -13,8 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     /// The menu's own store connection, opened on the first menu open so launch never touches the database.
     private var store: DictionaryStore?
-    private var importStatus: String?
-    private weak var importItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -48,14 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: granted ? status : "Screen Recording not granted", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
 
-        let importItem = menu.addItem(withTitle: importStatus ?? "Import Dictionary…",
-                                      action: importStatus == nil ? #selector(importDictionaries) : nil, keyEquivalent: "")
-        importItem.target = self
-        self.importItem = importItem
+        menu.addItem(withTitle: "Dictionaries…", action: #selector(openDictionaries), keyEquivalent: "").target = self
         for title in titles {
             menu.addItem(withTitle: title, action: nil, keyEquivalent: "").indentationLevel = 1
         }
-        menu.addItem(withTitle: "Get Dictionaries…", action: #selector(getDictionaries), keyEquivalent: "").target = self
         menu.addItem(.separator())
 
         let modifiers = NSMenu()
@@ -78,48 +71,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Quit Yomicchi", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
-    @objc private func importDictionaries() {
-        NSApp.activate()
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.zip]
-        panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
-        let urls = panel.urls
-        setImportStatus("Importing…")
-        DispatchQueue.global(qos: .userInitiated).async {
-            let failure: Error?
-            do {
-                let store = try DictionaryStore(url: DictionaryStore.defaultURL)
-                for (n, url) in urls.enumerated() {
-                    var shown = -1
-                    try store.importDictionary(zip: url) { progress in
-                        let percent = Int(progress * 100)
-                        guard percent != shown else { return }
-                        shown = percent
-                        DispatchQueue.main.async { self.setImportStatus("Importing \(n + 1)/\(urls.count): \(percent)%") }
-                    }
-                }
-                failure = nil
-            } catch {
-                failure = error
-            }
-            DispatchQueue.main.async { self.finishImport(failure) }
-        }
-    }
-
-    private func finishImport(_ failure: Error?) {
-        setImportStatus(nil)
-        Task { await lookup.reset() }
-        guard let failure else { return }
-        NSApp.activate()
-        NSAlert(error: failure).runModal()
-    }
-
-    private func setImportStatus(_ status: String?) {
-        importStatus = status
-        importItem?.title = status ?? "Import Dictionary…"
-    }
-
     @objc private func pickModifier(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let modifier = ScanModifier(rawValue: raw) {
             ScanModifier.current = modifier
@@ -128,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openAnkiSettings() { AnkiSettingsWindow.show() }
 
-    @objc private func getDictionaries() { NSWorkspace.shared.open(URL(string: "https://github.com/yomidevs/jmdict-yomitan/releases")!) }
+    @objc private func openDictionaries() { DictionariesWindow.show(lookup: lookup) }
 
     @objc private func openGitHub() { NSWorkspace.shared.open(URL(string: "https://github.com/tsanny/yomicchi")!) }
 
