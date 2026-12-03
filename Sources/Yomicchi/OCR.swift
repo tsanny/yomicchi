@@ -58,7 +58,7 @@ func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine
     }
 }
 
-/// Vertical Japanese columns. Slower (0.4 to 1.1 s), so it runs only when the horizontal pass misses.
+/// Vertical Japanese columns. Slower, so it runs only when the horizontal pass reads no text.
 func recognizeVertical(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] {
     var req = RecognizeTextRequest()
     req.recognitionLanguages = [Locale.Language(identifier: "ja-JP")]
@@ -104,8 +104,10 @@ func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
     return best?.hit
 }
 
-/// Tries `scanAttempts` in order and stops at the first one with a character under `p`.
+/// Tries `scanAttempts` in order and stops at the first one that reads any text, hit or not.
+/// Horizontal text with no hit means the pointer is in a gap, and the vertical pass would find nothing there.
 /// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
+// ponytail: a horizontal caption next to vertical text (manga) hides the vertical text. Fall through when no line is near `p` if that bites.
 func scan(at p: CGPoint, within bounds: CGRect,
           capture: (CGRect) async throws -> CGImage,
           trace: (ScanAttempt, CGRect, [OCRLine]) -> Void = { _, _, _ in }) async throws -> ScanHit? {
@@ -114,7 +116,7 @@ func scan(at p: CGPoint, within bounds: CGRect,
         guard !region.isEmpty else { continue }
         let lines = try await attempt.recognize(try await capture(region), region)
         trace(attempt, region, lines)
-        if let hit = hitTest(lines, at: p) { return hit }
+        if !lines.isEmpty { return hitTest(lines, at: p) }
     }
     return nil
 }
