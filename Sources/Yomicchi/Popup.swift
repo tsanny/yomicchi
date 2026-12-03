@@ -4,6 +4,7 @@ import YomiCore
 
 /// What the popup shows: a rendered page, and the scanned text's rect in CG global coordinates.
 struct PopupContent: Sendable {
+    /// A scan's page has no Anki buttons. The popup adds them once AnkiConnect answers.
     let html: String
     let anchor: CGRect
     /// The lookup behind the page and where it came from, for the Anki buttons. nil for messages.
@@ -11,6 +12,9 @@ struct PopupContent: Sendable {
     var query = ""
     var scan: ScanContext? = nil
     var states: [AnkiButtonState]? = nil
+
+    /// The page with the buttons known so far.
+    var page: String { result.map { Renderer.html($0, anki: states) } ?? html }
 }
 
 private let popupSize = NSSize(width: 420, height: 300)
@@ -83,18 +87,41 @@ final class Popup: NSObject, WKNavigationDelegate {
 
     /// nil hides the popup and the highlight, like Yomitan when the scan finds nothing.
     func show(_ content: PopupContent?) {
-        guard let content else { return hide() }
+        guard var content else { return hide() }
+        let samePage = content.html == current?.html
+        // Same entries, such as another point on the same word: keep the buttons and any Anki reply still on its way.
+        if samePage {
+            content.states = current?.states
+        } else {
+            generation += 1
+        }
         current = content
-        generation += 1
         let anchor = cocoaRect(fromCG: content.anchor)
         highlight.setFrame(anchor.insetBy(dx: -2, dy: -2), display: true)
         highlight.orderFrontRegardless()
         let center = NSPoint(x: anchor.midX, y: anchor.midY)
         let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.screens[0]
         panel.setFrame(popupFrame(below: anchor, in: screen.visibleFrame), display: false)
-        load(content.html)
+        load(content.page)
         panel.orderFrontRegardless()
         escape.isActive = true
+        if !samePage {
+            fillAnkiButtons()
+        }
+    }
+
+    /// Asks AnkiConnect which entries are already notes, off the main thread, and redraws the page with the buttons.
+    private func fillAnkiButtons() {
+        guard let content = current, let result = content.result else { return }
+        let page = generation
+        let settings = loadAnkiSettings()
+        Task {
+            let states = await Task.detached { Mining.states(result, query: content.query, scan: content.scan, settings: settings) }.value
+            guard let states, page == generation, var shown = current else { return }
+            shown.states = states
+            current = shown
+            load(shown.page)
+        }
     }
 
     func hide() {
