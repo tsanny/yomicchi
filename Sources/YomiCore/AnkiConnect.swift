@@ -65,11 +65,12 @@ extension AnkiSettings {
 /// Final so the URLSession callback can fill it from another thread while the caller waits.
 private final class ResponseBox: @unchecked Sendable {
     var data: Data?
+    var mimeType: String?
     var error: Error?
 }
 
 /// Synchronous HTTP with a timeout. For background threads only: it blocks until the reply or the timeout.
-func httpRequest(_ request: URLRequest) throws -> Data {
+func httpRequest(_ request: URLRequest) throws -> (data: Data, mimeType: String?) {
     let box = ResponseBox()
     let done = DispatchSemaphore(value: 0)
     URLSession.shared.dataTask(with: request) { data, response, error in
@@ -77,13 +78,14 @@ func httpRequest(_ request: URLRequest) throws -> Data {
             box.error = AnkiConnectError("HTTP \(status) from \(request.url?.host ?? "server")")
         } else {
             box.data = data
+            box.mimeType = response?.mimeType
             box.error = error
         }
         done.signal()
     }.resume()
     done.wait()
     if let error = box.error { throw error }
-    return box.data ?? Data()
+    return (box.data ?? Data(), box.mimeType)
 }
 
 /// AnkiConnect (protocol version 6). Each call blocks for at most `timeout` seconds, so call it off the main thread.
@@ -115,7 +117,7 @@ public struct AnkiConnect: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data
         do {
-            data = try httpRequest(request)
+            data = try httpRequest(request).data
         } catch let error as AnkiConnectError {
             throw error
         } catch {
@@ -168,41 +170,13 @@ public struct AnkiConnect: Sendable {
         try call("storeMediaFile", ["filename": filename, "data": data.base64EncodedString()], as: String.self, timeout: max(timeout, 5))
     }
 
-    /// Has AnkiConnect download `url` into Anki's media folder. Returns the stored file name.
-    public func storeMediaFile(filename: String, url: URL) throws -> String {
-        try call("storeMediaFile", ["filename": filename, "url": url.absoluteString], as: String.self, timeout: max(timeout, 10))
+    /// Stores the word's audio from `sources` (see AudioSource.firstClip). nil when no source has audio.
+    public func storeAudio(term: String, reading: String, sources: [AudioSource]) throws -> String? {
+        guard let clip = AudioSource.firstClip(term: term, reading: reading, sources: sources) else { return nil }
+        return try storeMediaFile(filename: AnkiConnect.mediaFileName("audio", bytes: clip.data, ext: clip.fileExtension), data: clip.data)
     }
 
-    /// For each Yomitan custom-json source (URL template with {term} and {reading}), asks for an
-    /// audioSourceList and stores the first audio URL in it. nil when no source has audio.
-    public func storeAudio(term: String, reading: String, sources: [String], timeout: TimeInterval = 5) throws -> String? {
-        for template in sources {
-            guard let url = audioURL(template, term: term, reading: reading, timeout: timeout) else { continue }
-            let ext = ["mp3", "ogg", "opus", "m4a", "wav", "aac", "flac"].contains(url.pathExtension.lowercased()) ? url.pathExtension.lowercased() : "mp3"
-            return try storeMediaFile(filename: AnkiConnect.mediaFileName("audio", key: url.absoluteString, ext: ext), url: url)
-        }
-        return nil
-    }
-
-    /// The first audio URL a custom-json source lists, resolved against the source URL.
-    private func audioURL(_ template: String, term: String, reading: String, timeout: TimeInterval) -> URL? {
-        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-        func encoded(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: unreserved) ?? s }
-        let filled = template.replacingOccurrences(of: "{term}", with: encoded(term)).replacingOccurrences(of: "{reading}", with: encoded(reading))
-        guard let source = URL(string: filled),
-              let data = try? httpRequest(URLRequest(url: source, timeoutInterval: timeout)),
-              let list = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              list["type"] as? String == "audioSourceList",
-              let first = (list["audioSources"] as? [[String: Any]])?.lazy.compactMap({ $0["url"] as? String }).first
-        else { return nil }
-        return URL(string: first, relativeTo: source)?.absoluteURL
-    }
-
-    /// yomicchi_<kind>_<hash>.<ext>: the same content (or source URL) gets the same name, so Anki keeps one copy.
-    public static func mediaFileName(_ kind: String, key: String, ext: String) -> String {
-        mediaFileName(kind, bytes: Data(key.utf8), ext: ext)
-    }
-
+    /// yomicchi_<kind>_<hash>.<ext>: the same content gets the same name, so Anki keeps one copy.
     public static func mediaFileName(_ kind: String, bytes: Data, ext: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325 // FNV-1a
         for byte in bytes { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }

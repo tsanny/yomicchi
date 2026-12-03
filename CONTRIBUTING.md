@@ -76,9 +76,10 @@ cat /tmp/yomicchi-access.txt
 .build/debug/yomi lookup 食べる --db /tmp/yomi.db --html > /tmp/popup.html
 .build/debug/yomi lookup 食べる --db /tmp/yomi.db --html --anki add,added,error:timeout > /tmp/buttons.html
 .build/debug/yomi anki-import Tests/yomitan-settings-v73.json
+.build/debug/yomi audio 食べる --reading たべる --out /tmp/taberu.mp3
 ```
 
-`lookup --html` prints the popup page. `--anki` previews the popup buttons, one state per entry. `anki-import` prints the `anki.json` that a Yomitan settings export gives. Run `.build/debug/yomi` with no arguments to see every command.
+`audio` prints the source, URL, and size of the audio that **🔊** plays, from the sources in `anki.json` (or `--anki-settings <file>`). `--out` saves the file. `lookup --html` prints the popup page. `--anki` previews the popup buttons, one state per entry. `anki-import` prints the `anki.json` that a Yomitan settings export gives. Run `.build/debug/yomi` with no arguments to see every command.
 
 ## Debug OCR without Screen Recording
 
@@ -114,12 +115,14 @@ tools/mock-ankiconnect.py 8766 --log /tmp/mock.jsonl &
 .build/debug/Yomicchi --ocr page.png 164 41 --lookup --anki-states --anki-settings /tmp/anki.json
 .build/debug/Yomicchi --ocr page.png 164 41 --lookup --anki-add --title "Page title" --anki-settings /tmp/anki.json
 .build/debug/Yomicchi --settings-snapshot /tmp/settings.png --anki-settings /tmp/anki.json
+.build/debug/yomi audio 食べる --reading たべる --store --anki-settings /tmp/anki.json
 ```
 
 - `anki-defaults` reads the note type's fields from AnkiConnect and prints an `anki.json` with the default mapping.
 - `--anki-states` only prints the button states for the top entries.
 - `--anki-add` adds the top entry in the same way as the **＋** button, with the image crop as the screenshot. Add `--anki-view` to also do what **✓** does. Add `--popup-html <file>` to write the popup page after the add.
 - `--settings-snapshot` draws the Anki settings window to a PNG file.
+- `yomi audio --store` stores the word's audio in Anki, as a note with `{audio}` does.
 - `--anki-settings <file>` makes the app use that file instead of `~/Library/Application Support/Yomicchi/anki.json`.
 
 The mock also serves a custom JSON audio source at `http://127.0.0.1:8766/audio?term={term}&reading={reading}`.

@@ -150,7 +150,9 @@ public enum AnkiButtonState: Sendable, Equatable {
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
     /// With `anki`, each entry gets a ＋ (yomicchi://anki/add?entry=N), ✓ (yomicchi://anki/view?entry=N)
-    /// or error button. nil shows no buttons.
-    public static func html(_ result: LookupResult, anki: [AnkiButtonState]?) -> String { resultPage(result, anki: anki) }
+    /// or error button. nil shows no buttons. Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
+    public static func html(_ result: LookupResult, anki: [AnkiButtonState]?, noAudio: Set<Int> = []) -> String {
+        resultPage(result, anki: anki, noAudio: noAudio)
+    }
     public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }

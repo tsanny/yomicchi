@@ -9,6 +9,7 @@ usage: yomi import <zip>... [--db <path>]
        yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
        yomi anki-import <yomitan-settings.json>
        yomi anki-defaults --server <url> --deck <deck> --model <note type> [--db <path>]
+       yomi audio <term> [--reading <kana>] [--anki-settings <anki.json>] [--out <file> | --store]
 """
 
 func fail(_ message: String) -> Never {
@@ -99,8 +100,8 @@ func selftest(casesPath: String, dbURL: URL) throws {
         let url = packageRoot.appendingPathComponent("Tests/\(file)")
         guard FileManager.default.fileExists(atPath: url.path) else { continue }
         let settings = try AnkiSettings.importYomitan(Data(contentsOf: url))
-        let pass = settings.deck == deck && settings.fields.count == fields && settings.audioSources.count == 1
-            && settings.audioSources[0].contains("{term}")
+        let pass = settings.deck == deck && settings.fields.count == fields
+            && settings.audioSources == [.jpod101, .customJSON("http://localhost:8770/?term={term}&reading={reading}")]
         print("yomitan import \(file): \(pass ? "ok" : "FAIL \(settings)")")
         ok = ok && pass
     }
@@ -155,7 +156,8 @@ func ankiRender(_ sentence: String, offset: Int, title: String, compact: Bool, o
 
 let args = CommandLine.arguments
 guard args.count >= 2 else { fail(usage) }
-let opts = parse(args.dropFirst(2), options: ["db", "cases", "offset", "title", "oracle-input", "server", "deck", "model", "anki"])
+let opts = parse(args.dropFirst(2), options: ["db", "cases", "offset", "title", "oracle-input", "server", "deck", "model", "anki",
+                                              "reading", "anki-settings", "out"])
 let dbURL = opts.values["db"].map { URL(fileURLWithPath: $0) } ?? DictionaryStore.defaultURL
 
 do {
@@ -215,6 +217,21 @@ do {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print(String(decoding: try encoder.encode(settings), as: UTF8.self))
+    case "audio":
+        // The sources of anki.json (read only). The reading defaults to the term, as for a kana-only word.
+        // --store sends the audio to that file's AnkiConnect, the way ＋ does for {audio}.
+        guard opts.positional.count == 1 else { fail(usage) }
+        let term = opts.positional[0], reading = opts.values["reading"] ?? term
+        let settings = try AnkiSettings.load(from: opts.values["anki-settings"].map { URL(fileURLWithPath: $0) } ?? AnkiSettings.defaultURL)
+        if opts.flags.contains("store") {
+            let name = try AnkiConnect(settings, timeout: 5).storeAudio(term: term, reading: reading, sources: settings.audioSources)
+            print(name.map { "stored \($0) in Anki at \(settings.server)" } ?? "no audio")
+        } else if let clip = AudioSource.firstClip(term: term, reading: reading, sources: settings.audioSources) {
+            print("\(clip.source.text): \(clip.url.absoluteString), \(clip.data.count) bytes, .\(clip.fileExtension)")
+            if let out = opts.values["out"] { try clip.data.write(to: URL(fileURLWithPath: out)) }
+        } else {
+            print("no audio")
+        }
     case "selftest":
         let cases = opts.values["cases"] ?? packageRoot.appendingPathComponent("Tests/ja-deinflect-cases.json").path
         try selftest(casesPath: cases, dbURL: dbURL)

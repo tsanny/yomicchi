@@ -27,8 +27,8 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
     public var fields: [Field] = []
     public var tags = ["yomicchi"]
     public var duplicateScope = DuplicateScope.collection
-    /// Yomitan custom-json audio source URLs with {term} and {reading}.
-    public var audioSources: [String] = []
+    /// Tried in order for the popup's 🔊 and for {audio}. Empty means jpod101.
+    public var audioSources: [AudioSource] = []
     /// Yomitan's general.compactTags: glossaries drop repeated part-of-speech tags and dictionary names.
     public var compactTags = false
 
@@ -45,7 +45,7 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
         fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? d.fields
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? d.tags
         duplicateScope = try c.decodeIfPresent(DuplicateScope.self, forKey: .duplicateScope) ?? d.duplicateScope
-        audioSources = try c.decodeIfPresent([String].self, forKey: .audioSources) ?? d.audioSources
+        audioSources = try c.decodeIfPresent([AudioSource].self, forKey: .audioSources) ?? d.audioSources
         compactTags = try c.decodeIfPresent(Bool.self, forKey: .compactTags) ?? d.compactTags
     }
 
@@ -106,12 +106,19 @@ extension AnkiSettings {
         settings.fields = AnkiMarkers.orderedLikeLapis(fields)
 
         let audio = profile["audio"] as? [String: Any] ?? [:]
+        // Sources Yomicchi does not have, such as text-to-speech, are left out.
+        let builtIn = { (type: String) in type == "jpod101" ? AudioSource.jpod101 : nil }
         if let sources = audio["sources"] as? [[String: Any]] {
-            settings.audioSources = sources.filter { $0["type"] as? String == "custom-json" }.compactMap { $0["url"] as? String }
-        } else if let sources = audio["sources"] as? [String], sources.contains("custom"),
-                  audio["customSourceType"] as? String == "json", let url = audio["customSourceUrl"] as? String {
-            // Options before v53: one custom source, with {expression} where {term} is now.
-            settings.audioSources = [url.replacingOccurrences(of: "{expression}", with: "{term}")]
+            settings.audioSources = sources.compactMap { source in
+                let type = source["type"] as? String ?? ""
+                return type == "custom-json" ? (source["url"] as? String).map(AudioSource.customJSON) : builtIn(type)
+            }
+        } else if let sources = audio["sources"] as? [String] {
+            // Options before v12: type names, and one custom source with {expression} where {term} is now.
+            let custom = audio["customSourceType"] as? String == "json" ? audio["customSourceUrl"] as? String : nil
+            settings.audioSources = sources.compactMap { type in
+                type == "custom" ? custom.map { .customJSON($0.replacingOccurrences(of: "{expression}", with: "{term}")) } : builtIn(type)
+            }
         }
         return settings
     }
