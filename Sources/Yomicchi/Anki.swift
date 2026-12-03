@@ -77,7 +77,7 @@ enum Mining {
         if settings.usesAudio {
             // Like Yomitan, a note without audio beats no note when a source fails.
             do {
-                note.audioFile = try anki.storeAudio(term: entry.term, reading: entry.reading, sources: settings.audioSources)
+                note.audioFile = try anki.storeAudio(term: entry.term, reading: entry.reading, sources: settings.audioSourcesToTry)
             } catch {
                 NSLog("Yomicchi: audio failed: %@", error.localizedDescription)
             }

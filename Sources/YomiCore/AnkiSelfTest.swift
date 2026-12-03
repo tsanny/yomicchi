@@ -103,6 +103,100 @@ extension SelfTest {
               "kanji=%E9%A3%9F%E3%81%B9%E3%82%8B&kana=%E3%81%9F%E3%81%B9%E3%82%8B")
         check("jpod101 kana-only word", AudioSource.jpod101URL(term: "ありがとう", reading: "ありがとう").query ?? "",
               "kana=%E3%81%82%E3%82%8A%E3%81%8C%E3%81%A8%E3%81%86")
+
+        // anki.json before defaultAudioSources has them on. They follow the user's sources and skip the ones listed.
+        let texts = { (sources: [AudioSource]) in sources.map(\.text).joined(separator: " ") }
+        let noDefaults = try? JSONDecoder().decode(AnkiSettings.self, from: Data(#"{"audioSources":["jisho","http://x/{term}"]}"#.utf8))
+        check("old anki.json default audio sources", "\(noDefaults?.defaultAudioSources ?? false)", "true")
+        check("default audio sources after the user's", texts(noDefaults?.audioSourcesToTry ?? []), "jisho http://x/{term} jpod101 language-pod-101")
+        var off = AnkiSettings()
+        check("no audio sources", texts(off.audioSourcesToTry), "jpod101 language-pod-101 jisho")
+        off.defaultAudioSources = false
+        check("no audio sources, defaults off", texts(off.audioSourcesToTry), "jpod101")
+        off.audioSources = [.jisho]
+        check("defaults off", texts(off.audioSourcesToTry), "jisho")
+        let yomitan = try? AnkiSettings.importYomitan(Data(#"{"profiles":[{"options":{"audio":{"enableDefaultAudioSources":false,"sources":[{"type":"jisho"},{"type":"text-to-speech"},{"type":"language-pod-101"}]}}}]}"#.utf8))
+        check("yomitan audio import", "\(yomitan?.defaultAudioSources ?? true) " + texts(yomitan?.audioSources ?? []), "false jisho language-pod-101")
+
+        // Fixtures cut from real answers of 2026-12-03.
+        let urls = { (urls: [URL]) in urls.map(\.absoluteString).joined(separator: " ") }
+        let lp101 = URL(string: "https://www.japanesepod101.com/learningcenter/reference/dictionary_post")!
+        check("languagepod101 kanji word", urls(AudioSource.languagePod101URLs(Data(languagePod101Taberu.utf8), term: "食べる", reading: "たべる", base: lp101)),
+              "https://d1pra95f92lrn3.cloudfront.net/audio/626.mp3")
+        check("languagepod101 other reading", urls(AudioSource.languagePod101URLs(Data(languagePod101Taberu.utf8), term: "食べる", reading: "くう", base: lp101)), "")
+        check("languagepod101 kana-only word", urls(AudioSource.languagePod101URLs(Data(languagePod101Kore.utf8), term: "これ", reading: "これ", base: lp101)),
+              "https://cdn.innovativelanguage.com/japanesepod101/learningcenter/audio/vocabulary/914.mp3")
+        let jisho = URL(string: "https://jisho.org/search/%E9%A3%9F%E3%81%B9%E3%82%8B")!
+        check("jisho word", urls(AudioSource.jishoURLs(Data(jishoTaberu.utf8), term: "食べる", reading: "たべる", base: jisho)),
+              "https://d1vjc5dkcd3yh2.cloudfront.net/audio/c8bb8e5fc9b80a3929d71e3c2579339a.mp3")
+        check("jisho other reading", urls(AudioSource.jishoURLs(Data(jishoTaberu.utf8), term: "食べる", reading: "くう", base: jisho)), "")
         return failures
     }
 }
+
+private let languagePod101Taberu = #"""
+        <div class="dc-box--white dc-result-row">
+            <div class="dc-result-row__checkbox-field">
+                <label class="dc-checkbox__label dc-result-checkbox sky-checkbox-a20-label-parent js-show-lockout-modal" for="dc-result-checkbox-68051" data-lockout-feature-name="wordbank"  title="Create a Free Lifetime Account to check tickbox">
+                    <input aria-label="Select result" type="checkbox" id="dc-result-checkbox-68051" value="68051" class="dc-result-checkbox__checkbox js-dc-entry-checkbox dc-checkbox__input"disabled = 'disabled' checked = 'checked' >
+                    <span class="sky-checkbox-label"></span>
+                    <span class="hidden-text">Select result</span>
+                </label>
+            </div>
+            <div class='dc-result-row__player-field'>
+                            <div class="di-player">
+                    <button type="button" class="js-play-dictionary" title="Play" aria-label="Play"></button>
+                    <audio preload="none" controls>
+                         <source src="https://d1pra95f92lrn3.cloudfront.net/audio/626.mp3" type="audio/mp3">
+                    </audio>
+                </div>
+                                <div class="di-player play05">
+                    <button type="button" class="js-play-dictionary" title="Play at half speed" aria-label="Play at half speed"></button>
+                    <audio preload="none" controls data-speed="0.5">
+                         <source src="https://d1pra95f92lrn3.cloudfront.net/audio/626.mp3" type="audio/mp3">
+                    </audio>
+                </div>
+                            </div>
+            <div class="dc-result-row__vocab-field" lang=ja>
+                <span class="dc-vocab-wrap">
+                    <span  class='dc-vocab'>食べる</span>                </span>
+                <span class='dc-vocab_kana'>たべる</span><span class='dc-vocab_romanization'>taberu</span>            </div>
+        </div>
+"""#
+
+private let languagePod101Kore = #"""
+        <div class="dc-box--white dc-result-row">
+            <div class='dc-result-row__player-field'>
+                            <div class="di-player">
+                    <button type="button" class="js-play-dictionary" title="Play" aria-label="Play"></button>
+                    <audio preload="none" controls>
+                         <source src="https://cdn.innovativelanguage.com/japanesepod101/learningcenter/audio/vocabulary/914.mp3" type="audio/mp3">
+                    </audio>
+                </div>
+                            </div>
+            <div class="dc-result-row__vocab-field" lang=ja>
+                <span class="dc-vocab-wrap">
+                    <span  class='dc-vocab'>惟</span>                </span>
+                <span class='dc-vocab_kana'>これ</span><span class='dc-vocab_romanization'>kore</span>            </div>
+        </div>
+        <div class="dc-box--white dc-result-row">
+            <div class='dc-result-row__player-field'>
+                            <div class="di-player">
+                    <button type="button" class="js-play-dictionary" title="Play" aria-label="Play"></button>
+                    <audio preload="none" controls>
+                         <source src="https://cdn.innovativelanguage.com/japanesepod101/learningcenter/audio/vocabulary/914.mp3" type="audio/mp3">
+                    </audio>
+                </div>
+                            </div>
+            <div class="dc-result-row__vocab-field" lang=ja>
+                <span class="dc-vocab-wrap">
+                    <span  class='dc-vocab'>此れ</span>                </span>
+                <span class='dc-vocab_kana'>これ</span><span class='dc-vocab_romanization'>kore</span>            </div>
+        </div>
+"""#
+
+private let jishoTaberu = #"""
+      <div class="concept_light-status">
+        <span class="concept_light-tag concept_light-common success label">Common word</span> <span class="concept_light-tag label">JLPT N5</span> <span class="concept_light-tag label"><a href='http://wanikani.com/'>Wanikani level 6</a></span> <audio id="audio_食べる:たべる" preload="none"><source src="//d1vjc5dkcd3yh2.cloudfront.net/audio/c8bb8e5fc9b80a3929d71e3c2579339a.mp3" type="audio/mpeg"></source><source src="//d1vjc5dkcd3yh2.cloudfront.net/audio_ogg/c8bb8e5fc9b80a3929d71e3c2579339a.ogg" type="audio/ogg"></source></audio><a class="concept_audio concept_light-status_link" data-id="audio_食べる:たべる">Play audio</a>
+      </div>
+"""#
