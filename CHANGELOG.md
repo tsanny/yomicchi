@@ -4,6 +4,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Yomicchi pauses over the windows of browsers that have Yomitan, so you do not get two popups. It finds Yomitan in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp. To scan in those browsers too, turn off **Pause in Browsers with Yomitan** in the menu.
+
 ### Changed
 
 - Pressing the scan key looks up the text under the cursor at once, as in Yomitan, so you no longer need to move the mouse first. If you typed in the last second, the press does not scan, and a key typed while the scan key is down closes that popup.

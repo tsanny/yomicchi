@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let lookup = Lookup()
     private lazy var popup = Popup(lookup: lookup)
     private lazy var scanner = Scanner(popup: popup, lookup: lookup)
+    private lazy var browserPause = BrowserPause { [scanner] in scanner.pausedApps = $0 }
     private var statusItem: NSStatusItem?
     /// The menu's own store connection, opened on the first menu open so launch never touches the database.
     private var store: DictionaryStore?
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu?.delegate = self
         statusItem = item
         scanner.start()
+        browserPause.refresh()
         Task.detached(priority: .utility) { await warmUpOCR() }
     }
 
@@ -58,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = modifier == .current ? .on : .off
         }
         menu.addItem(withTitle: "Scan Modifier", action: nil, keyEquivalent: "").submenu = modifiers
+        menu.addItem(browserPause.menuItem())
         menu.addItem(withTitle: "Anki Settings…", action: #selector(openAnkiSettings), keyEquivalent: "").target = self
         if !granted {
             menu.addItem(withTitle: "Grant Screen Recording…", action: #selector(grantScreenRecording), keyEquivalent: "").target = self

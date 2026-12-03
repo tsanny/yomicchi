@@ -50,6 +50,8 @@ final class Scanner {
     /// System uptime when the modifier last went down, and when a scan last showed the popup.
     private var pressedAt: TimeInterval = 0
     private var shownAt: TimeInterval = 0
+    /// Bundle IDs of apps whose windows do not scan (browsers with Yomitan).
+    var pausedApps: Set<String> = []
 
     init(popup: Popup, lookup: Lookup) {
         self.popup = popup
@@ -106,8 +108,8 @@ final class Scanner {
 
     private func run(_ p: CGPoint) {
         state = .running(next: nil)
-        Task {
-            let content = await content(at: p)
+        Task { [pausedApps] in
+            let content = await content(at: p, pausedApps: pausedApps)
             // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
             if lastKeyDown <= pressedAt {
                 popup.show(content)
@@ -118,7 +120,9 @@ final class Scanner {
     }
 
     /// Capture, OCR, and lookup, off the main thread. nil hides the popup.
-    private nonisolated func content(at p: CGPoint) async -> PopupContent? {
+    private nonisolated func content(at p: CGPoint, pausedApps: Set<String>) async -> PopupContent? {
+        let window = frontWindow(at: p)
+        if let id = window?.bundleID, pausedApps.contains(id) { return nil }
         var display = CGDirectDisplayID(), count: UInt32 = 0
         guard CGGetDisplaysWithPoint(p, 1, &display, &count) == .success, count == 1 else { return nil }
         let id = display
@@ -133,7 +137,7 @@ final class Scanner {
                 return PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: hit.highlight(1))
             }
             guard result.matchLength > 0 else { return nil }
-            let scan = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: documentTitle(at: p))
+            let scan = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: window?.documentTitle ?? "")
             return PopupContent(html: Renderer.html(result), anchor: hit.highlight(result.matchLength),
                                 result: result, query: hit.lookupText, scan: scan)
         } catch {
