@@ -43,8 +43,7 @@ You need macOS 15 or later.
 
 ### Or install with pipx or uv
 
-1. If you do not have pipx or uv yet, install one of them. With Homebrew, run `brew install pipx` or `brew install uv`. Without Homebrew, follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-2. Install Yomicchi:
+1. Install Yomicchi:
 
 	```sh
 	pipx install yomicchi    # or: uv tool install yomicchi
@@ -60,7 +59,7 @@ You need macOS 15 or later.
 
 Yomicchi needs this permission to read the text under the pointer. [How it works](#how-it-works-and-why-it-needs-screen-recording) explains what it captures.
 
-1. In the menu bar, click the Yomicchi icon (よ inside four corner marks).
+1. In the menu bar, click the Yomicchi icon (よ).
 2. Click **Grant Screen Recording…**. System Settings opens at **Privacy & Security > Screen & System Audio Recording**.
 3. Turn on **Yomicchi**.
 4. When macOS asks, click **Quit & Reopen**. If it does not ask, quit Yomicchi from its menu and open it again.
@@ -72,13 +71,9 @@ If you skip these steps, the first scan asks for the permission.
 Yomicchi comes with no dictionary. It reads the same dictionary zip files as Yomitan.
 
 1. In the Yomicchi menu, click **Dictionaries…**.
-2. Under **Recommended**, click **Download** next to **JMdict (English)**. Yomicchi downloads the dictionary from GitHub and imports it. The window shows the progress.
-
-The other recommended dictionaries are optional. JMnedict adds the names of people and places. The JPDB and BCCWJ frequency lists show how common a word is.
+2. Under **Recommended**, click **Download** next to **JMdict (English)**. Yomicchi downloads the dictionary from GitHub and imports it.
 
 To add another Yomitan dictionary, click **Import…** in the same window, and select one or more `.zip` files.
-
-The window lists your dictionaries in order. As in Yomitan, the popup shows definitions and frequencies from a higher dictionary first. To change the order, click the arrows. To remove a dictionary, click **Delete…**.
 
 ### Update Yomicchi
 
@@ -98,23 +93,14 @@ If you downloaded the app:
 
 Your dictionaries, Anki settings and the Screen Recording permission stay as they are. If scans do not work after an update, open **System Settings > Privacy & Security > Screen & System Audio Recording**, and turn **Yomicchi** off, then on again.
 
-Yomicchi checks for a new release about 10 seconds after it starts and then once a day. When there is one, the menu shows **Update to X.Y.Z…**, which tells you how to update. To check now, click **Check for Updates…**. To turn off the automatic check, run this command:
-
-```sh
-defaults write dev.yomicchi.app checkForUpdates -bool false
-```
-
 ## Use
 
 Point at Japanese text and press **Shift** by itself. A popup shows the dictionary entries for the word under the pointer, and a box marks the matched text. Keep Shift down and move the pointer to look up other words.
 
-- You can type capital letters as usual. If you typed in the last second, pressing Shift does not look anything up, and a letter typed while Shift is down closes the popup.
 - To use another key, choose **Option**, **Control**, or **Command** in **Scan Modifier** in the menu.
 - To look up a word in a definition, click its link. The new entry opens in the same popup.
 - To hear a word, click **🔊** next to it. If no audio source has the word, the button changes to **🔇**. The audio comes from the sources in **Anki Settings… > Audio** (JapanesePod101, LanguagePod101, and Jisho by default), and you do not need Anki for it.
 - To hear the first entry of each new popup, turn on **Play Audio Automatically** in the menu.
-- You can select and copy text in the popup.
-- To close the popup, click outside it or press Escape.
 - If Yomitan is installed in a browser, Yomicchi does nothing over that browser's windows, so you do not get two popups. Hold the pointer on **Pause in Browsers with Yomitan** in the menu to see which browsers have Yomitan. To scan in those browsers too, turn the item off. Yomicchi finds Yomitan from the Chrome Web Store, the Edge Add-ons store, and Firefox Add-ons in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp.
 
 ## How it works and why it needs Screen Recording
@@ -128,7 +114,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
 - **What happens to the image.** Apple's Vision framework reads the text on your Mac. The image stays in memory for the current popup, and Yomicchi never writes it to disk. The image leaves Yomicchi only if you click **＋** and your Anki template uses `{screenshot}`. The default Lapis setup does not. Then the image goes to Anki through AnkiConnect, which runs on your Mac.
 - **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field. It also reads which app owns that window, to pause in browsers with Yomitan.
 - **Browser profiles.** To find Yomitan, Yomicchi lists the profile folders of each browser and checks whether Yomitan's extension folder or file is in them. It reads nothing in those folders.
-- **The network.** Yomicchi connects only to GitHub for the update check and when you click **Download** in **Dictionaries…**, to your audio sources, and to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It sends a word to your audio sources only when you click **🔊**, when **Play Audio Automatically** is on, or when you add a note whose template uses `{audio}`. By default, it asks JapanesePod101 (`assets.languagepod101.com`, the word and its reading), then the LanguagePod101 dictionary (`www.japanesepod101.com`, the word), then Jisho (`jisho.org`, the word), and stops at the first source that has audio. A custom JSON source gets the word and its reading. Yomicchi then downloads the audio file from the address that the source gives, for example `cdn.innovativelanguage.com`, `d1pra95f92lrn3.cloudfront.net`, or `d1vjc5dkcd3yh2.cloudfront.net`. To ask only the sources in your list, turn off **Also try JapanesePod101, LanguagePod101 and Jisho** in **Anki Settings… > Audio**. To check for updates, it asks GitHub for the latest release version (`https://api.github.com/repos/tsanny/yomicchi/releases/latest`) about 10 seconds after it starts and then once a day. The request has no personal data, and its user agent is `Yomicchi/<version>`. [Update Yomicchi](#update-yomicchi) shows how to turn it off. There are no analytics and no telemetry. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
+- **Network.** Yomicchi connects only to GitHub for the update check and when you click **Download** in **Dictionaries…**, to your audio sources, and to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It sends a word to your audio sources only when you click **🔊**, when **Play Audio Automatically** is on, or when you add a note whose template uses `{audio}`. By default, it asks JapanesePod101 (`assets.languagepod101.com`, the word and its reading), then the LanguagePod101 dictionary (`www.japanesepod101.com`, the word), then Jisho (`jisho.org`, the word), and stops at the first source that has audio. A custom JSON source gets the word and its reading. Yomicchi then downloads the audio file from the address that the source gives, for example `cdn.innovativelanguage.com`, `d1pra95f92lrn3.cloudfront.net`, or `d1vjc5dkcd3yh2.cloudfront.net`. To ask only the sources in your list, turn off **Also try JapanesePod101, LanguagePod101 and Jisho** in **Anki Settings… > Audio**. To check for updates, it asks GitHub for the latest release version (`https://api.github.com/repos/tsanny/yomicchi/releases/latest`) about 10 seconds after it starts and then once a day. The request has no personal data, and its user agent is `Yomicchi/<version>`. [Update Yomicchi](#update-yomicchi) shows how to turn it off. There are no analytics and no telemetry. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
 - **The "Screen & System Audio Recording" name.** Since macOS 15, screen and system audio share one permission with that name. Yomicchi uses only the screen part, for still images, and it has no code that captures audio. The only privacy usage key in its `Info.plist` is `NSScreenCaptureUsageDescription`. Without the microphone and camera keys, macOS does not let an app use them.
 - **Pronunciation audio is not recorded.** The word audio in the popup and in Anki notes is a file that Yomicchi downloads from an audio source. It has nothing to do with system audio.
 - **No Accessibility permission and no keylogging.** Yomicchi reads which modifier keys are down, through `CGEventSource.flagsState`, and how long ago any key was pressed, through `CGEventSource.secondsSinceLastEventType`, so that pressing Shift while you type does not scan. Neither needs a permission, and neither tells Yomicchi which keys you type.
