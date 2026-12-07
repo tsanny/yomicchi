@@ -4,6 +4,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- **✓** no longer turns into **!** when Anki takes more than a second to open its browser.
+
 ## [0.2.2] - 2026-12-07
 
 ### Fixed

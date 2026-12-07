@@ -142,7 +142,8 @@ public struct AnkiConnect: Sendable {
     public func modelNames() throws -> [String] { try call("modelNames", as: [String].self) }
     public func modelFieldNames(_ model: String) throws -> [String] { try call("modelFieldNames", ["modelName": model], as: [String].self) }
     public func findNotes(_ query: String) throws -> [Int] { try call("findNotes", ["query": query], as: [Int].self) }
-    public func guiBrowse(_ query: String) throws { _ = try call("guiBrowse", ["query": query]) }
+    /// Anki can take seconds to open its browser on a large collection.
+    public func guiBrowse(_ query: String) throws { _ = try call("guiBrowse", ["query": query], timeout: max(timeout, 10)) }
 
     /// The new note's id. A duplicate is refused with AnkiConnect's "duplicate" error.
     public func addNote(_ note: AnkiNote) throws -> Int {
