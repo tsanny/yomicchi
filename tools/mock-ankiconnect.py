@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """A stand-in for AnkiConnect, for tests that must not touch a real collection.
 
-Usage: tools/mock-ankiconnect.py <port> [--log requests.jsonl] [--api-key KEY]
+Usage: tools/mock-ankiconnect.py <port> [--log requests.jsonl] [--api-key KEY] [--delay ACTION=SECONDS]...
 
 POST / takes {action, version, params, key?} and returns {result, error}, like AnkiConnect 6:
 version, deckNames, modelNames, modelFieldNames, canAddNotes, canAddNotesWithErrorDetail, addNote,
 storeMediaFile, findNotes, guiBrowse, multi. Notes live in memory. A note is a duplicate when its first
 field's value was added before. GET /audio?term=&reading= returns a Yomitan audioSourceList, and
 GET /audio/<name>.mp3 a small audio file. Every request is appended to the log as one JSON line.
+--delay makes an action wait before it answers, like a real Anki with a large collection.
 It refuses port 8765, where a real AnkiConnect listens.
 """
 import argparse
@@ -34,9 +35,11 @@ args = argparse.ArgumentParser()
 args.add_argument("port", type=int)
 args.add_argument("--log", default="mock-ankiconnect.jsonl")
 args.add_argument("--api-key", default="")
+args.add_argument("--delay", action="append", default=[], metavar="ACTION=SECONDS")
 opts = args.parse_args()
 if opts.port == 8765:
     raise SystemExit("refusing port 8765: that is where a real AnkiConnect listens")
+delays = {action: float(seconds) for action, _, seconds in (d.partition("=") for d in opts.delay)}
 
 lock = threading.Lock()  # notes and media
 log_lock = threading.Lock()  # separate: storeMediaFile by URL fetches from this server while holding `lock`
@@ -168,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
              "key": "<set>" if request.get("key") else None, "params": shown})
         if opts.api_key and request.get("key") != opts.api_key:
             return self.reply(200, {"result": None, "error": "valid api key must be provided"})
+        time.sleep(delays.get(request.get("action"), 0))
         try:
             with lock:
                 result = run(request.get("action"), params)
