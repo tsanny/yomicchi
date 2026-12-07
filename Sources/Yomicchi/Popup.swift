@@ -200,10 +200,15 @@ final class Popup: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// ＋ adds the entry as a note, ✓ shows its notes in Anki's browser. The button then shows the outcome.
-    /// ponytail: the reload scrolls the page back to the top; restore the offset if long pages make that hurt.
+    /// ＋ adds the entry as a note, with a spinner while it runs. ✓ shows its notes in Anki's browser.
+    /// The button then shows the outcome.
     private func anki(_ action: String, entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
+        if action != "/view" {
+            // A fast double click can send a second ＋ before the spinner replaces it.
+            guard let states = content.states, states.indices.contains(index), states[index] == .add else { return }
+            setAnkiState(.adding, entry: index)
+        }
         let entry = result.entries[index]
         let page = generation
         let settings = loadAnkiSettings()
@@ -221,11 +226,28 @@ final class Popup: NSObject, WKNavigationDelegate {
                     return .error(error.localizedDescription)
                 }
             }.value
-            guard let state, page == generation, var shown = current, var states = shown.states, states.indices.contains(index) else { return }
-            states[index] = state
-            shown.states = states
-            current = shown
-            load(shown.page)
+            guard let state, page == generation else { return }
+            setAnkiState(state, entry: index)
+        }
+    }
+
+    /// The only way a button changes once the page shows. It swaps that one element, so the scroll position stays.
+    private func setAnkiState(_ state: AnkiButtonState, entry index: Int) {
+        guard var shown = current, shown.states?.indices.contains(index) == true else { return }
+        shown.states?[index] = state
+        current = shown
+        // A page still loading has no button to swap.
+        if web.isLoading { return load(shown.page) }
+        let reload = { [weak self] in
+            guard let self, let page = current?.page else { return }
+            loadedHTML = nil
+            load(page)
+        }
+        guard let literal = try? JSONEncoder().encode(Renderer.ankiButton(state, entry: index)) else { return reload() }
+        loadedHTML = shown.page
+        let js = "document.getElementById('anki-\(index)').outerHTML = " + String(decoding: literal, as: UTF8.self)
+        web.evaluateJavaScript(js, in: nil, in: .defaultClient) { result in
+            if case .failure = result { reload() }
         }
     }
 

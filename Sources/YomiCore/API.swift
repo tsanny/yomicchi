@@ -139,9 +139,11 @@ public final class Translator: @unchecked Sendable {
     public func lookup(_ text: String) throws -> LookupResult { try performLookup(text) }
 }
 
-/// The Anki button of one popup entry.
+/// The Anki button of one popup entry: add, then adding, then added or error.
 public enum AnkiButtonState: Sendable, Equatable {
     case add
+    /// An add is running. The button shows a spinner and takes no clicks.
+    case adding
     case added(noteIDs: [Int])
     case error(String)
 }
@@ -149,10 +151,12 @@ public enum AnkiButtonState: Sendable, Equatable {
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
-    /// With `anki`, each entry gets a ＋ (yomicchi://anki/add?entry=N), ✓ (yomicchi://anki/view?entry=N)
-    /// or error button. nil shows no buttons. Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
+    /// With `anki`, each entry gets a ＋ (yomicchi://anki/add?entry=N), ✓ (yomicchi://anki/view?entry=N),
+    /// spinner or error button. nil shows no buttons. Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
     public static func html(_ result: LookupResult, anki: [AnkiButtonState]?, noAudio: Set<Int> = []) -> String {
         resultPage(result, anki: anki, noAudio: noAudio)
     }
+    /// The Anki button that `html(_:anki:noAudio:)` puts in the page, with id="anki-N", so the popup can swap one in place.
+    public static func ankiButton(_ state: AnkiButtonState, entry: Int) -> String { buttonHTML(state, entry: entry) }
     public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }

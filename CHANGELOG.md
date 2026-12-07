@@ -4,6 +4,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- While a note is being added, **＋** shows a spinner and takes no more clicks.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

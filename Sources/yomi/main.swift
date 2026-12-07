@@ -3,7 +3,7 @@ import YomiCore
 
 let usage = """
 usage: yomi import <zip>... [--db <path>]
-       yomi lookup <text> [--db <path>] [--html [--anki add,added,error:message,...]]
+       yomi lookup <text> [--db <path>] [--html [--anki add,adding,added,error:message,...]]
        yomi dictionaries [move <title> <position, 1 is first> | delete <title> | download <\(RecommendedDictionary.all.map(\.name).joined(separator: "|"))>] [--db <path>]
        yomi selftest [--cases <path>] [--db <path>]
        yomi anki-render <sentence> --offset <n> [--title <t>] [--compact] [--oracle-input <path>] [--db <path>]
@@ -55,9 +55,14 @@ func lookup(_ text: String, store: DictionaryStore, html: Bool, anki: String? = 
     let result = try translator.lookup(text)
     let elapsed = ms(since: start)
     if html {
-        // Anki button states to preview, one per entry: add, added or error:<message>.
+        // Anki button states to preview, one per entry: add, adding, added or error:<message>.
         let states = anki.map { $0.split(separator: ",").map { s -> AnkiButtonState in
-            s == "add" ? .add : s == "added" ? .added(noteIDs: []) : .error(String(s.drop { $0 != ":" }.dropFirst()))
+            switch s {
+            case "add": .add
+            case "adding": .adding
+            case "added": .added(noteIDs: [])
+            default: .error(String(s.drop { $0 != ":" }.dropFirst()))
+            }
         } }
         print(Renderer.html(result, anki: states))
         return

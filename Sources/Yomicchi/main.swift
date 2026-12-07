@@ -18,6 +18,7 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
     return states.map { state in
         switch state {
         case .add: "＋"
+        case .adding: "…"
         case .added: "✓"
         case .error(let message): "error(\(message))"
         }

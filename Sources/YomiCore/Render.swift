@@ -42,6 +42,9 @@ extension Renderer {
     .audio-btn.none{cursor:help}
     .anki-btn.added{color:#1f9d55}
     .anki-btn.error{color:#d93025;cursor:help}
+    .anki-btn.busy{cursor:progress}
+    .anki-btn.busy::before{content:"";position:absolute;left:6px;top:6px;box-sizing:border-box;width:10px;height:10px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
     """
 
     static func page(_ body: String) -> String {
@@ -74,16 +77,17 @@ extension Renderer {
             let audio = noAudio.contains(i)
                 ? "<span class=\"audio-btn none\" title=\"No audio found\">🔇</span>"
                 : "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=\(i)\" title=\"Play audio\">🔊</a>"
-            return entryHTML(e, audio: audio, button: anki.map { buttonHTML(i < $0.count ? $0[i] : nil, entry: i) })
+            return entryHTML(e, audio: audio, button: anki.map { i < $0.count ? ankiButton($0[i], entry: i) : "" })
         }.joined())
     }
 
-    private static func buttonHTML(_ state: AnkiButtonState?, entry: Int) -> String {
-        switch state {
-        case .add: "<a class=\"anki-btn\" href=\"yomicchi://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
-        case .added: "<a class=\"anki-btn added\" href=\"yomicchi://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
-        case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
-        case nil: ""
+    static func buttonHTML(_ state: AnkiButtonState, entry: Int) -> String {
+        let id = "id=\"anki-\(entry)\""
+        return switch state {
+        case .add: "<a \(id) class=\"anki-btn\" href=\"yomicchi://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
+        case .adding: "<span \(id) class=\"anki-btn busy\" title=\"Adding to Anki…\"></span>"
+        case .added: "<a \(id) class=\"anki-btn added\" href=\"yomicchi://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
+        case .error(let message): "<span \(id) class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
         }
     }
 
@@ -365,10 +369,21 @@ extension SelfTest {
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }
         let muted = Renderer.html(LookupResult(entries: [entry, entry], matchLength: 1), anki: [.add, .add], noAudio: [0])
-        failures += ["title=\"No audio found\">🔇</span><a class=\"anki-btn\" href=\"yomicchi://anki/add?entry=0\"",
+        failures += ["title=\"No audio found\">🔇</span><a id=\"anki-0\" class=\"anki-btn\" href=\"yomicchi://anki/add?entry=0\"",
                      "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=1\""]
             .filter { !muted.contains($0) }.map { "missing \($0)" }
         if muted.contains("yomicchi://audio?entry=0") { failures.append("no-audio entry still links to audio") }
+        // The popup swaps one button by its id, so every state needs it and the page must hold the same markup.
+        let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]), .error("e")]
+        let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)
+        for (i, state) in states.enumerated() {
+            let button = Renderer.ankiButton(state, entry: i)
+            if !button.contains("id=\"anki-\(i)\"") { failures.append("no id=\"anki-\(i)\" in \(button)") }
+            if !buttons.contains(button) { failures.append("page lacks \(button)") }
+        }
+        let busy = Renderer.ankiButton(.adding, entry: 1)
+        if !busy.contains("class=\"anki-btn busy\"") { failures.append("adding button is not busy: \(busy)") }
+        if busy.contains("yomicchi://anki/") || buttons.contains("yomicchi://anki/add?entry=1") { failures.append("adding button is clickable") }
         return failures
     }
 }
