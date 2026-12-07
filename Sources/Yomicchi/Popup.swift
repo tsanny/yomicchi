@@ -52,6 +52,35 @@ private final class PopupPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// WebKit shows the hand cursor and hover, and acts on a click, only in a key window.
+/// So the popup becomes key while the pointer is over it, and leaving gives the focus back.
+private final class PopupWebView: WKWebView {
+    private lazy var hover = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+    /// Yomicchi was the active app before the pointer came in, so leaving keeps it active.
+    private var wasActive = false
+
+    /// For a popup that opens under a pointer that has not moved yet.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(hover) { addTrackingArea(hover) }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea === hover, let window, !window.isKeyWindow {
+            wasActive = NSApp.isActive
+            window.makeKey()
+        }
+        super.mouseEntered(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea === hover, window?.isKeyWindow == true, !wasActive { NSApp.deactivate() }
+        super.mouseExited(with: event)
+    }
+}
+
 /// The lookup popup and the highlight over the matched text.
 @MainActor
 final class Popup: NSObject, WKNavigationDelegate {
@@ -83,7 +112,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         self.lookup = lookup
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
-        web = WKWebView(frame: NSRect(origin: .zero, size: popupSize), configuration: config)
+        web = PopupWebView(frame: NSRect(origin: .zero, size: popupSize), configuration: config)
         super.init()
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]

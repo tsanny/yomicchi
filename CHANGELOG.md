@@ -11,6 +11,8 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Fixed
 
 - A note that is still being added when you close the popup or look up another word keeps its spinner. Look the word up again and its button shows the spinner, then **✓** or **!**, and you cannot add the note a second time.
+- Buttons and links in the popup work on the first click. Before, the first click only focused the popup.
+- The pointer turns into a hand over buttons and links in the popup. While the pointer is over the popup, the popup has the keyboard focus, so **⌘C** copies its selected text. The focus goes back to your app when the pointer leaves.
 
 ## [0.2.0] - 2026-12-03
 
