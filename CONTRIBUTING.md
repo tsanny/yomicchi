@@ -40,7 +40,7 @@ To run the full check that CI runs, use this script:
 scripts/ci.sh
 ```
 
-It builds, runs both self tests with an empty database, builds the app bundle, and shows its signature. CI (`.github/workflows/ci.yml`) runs it on a `macos-26` runner for each push and pull request to `main`.
+It builds, runs both self tests with an empty database, builds the app bundle, and shows its signature. It also does what **＋** and **✓** do on `Tests/taberu.png`, against the mock AnkiConnect (see [Test without Anki](#test-without-anki)) on port 8768, which answers `addNote` and `guiBrowse` after 2 seconds, as a real Anki with a large collection can. The words come from a one-word dictionary in a temporary home folder. CI (`.github/workflows/ci.yml`) runs it on a `macos-26` runner for each push and pull request to `main`.
 
 ## Build the app
 
@@ -126,6 +126,8 @@ tools/mock-ankiconnect.py 8766 --log /tmp/mock.jsonl &
 - `--anki-settings <file>` makes the app use that file instead of `~/Library/Application Support/Yomicchi/anki.json`.
 
 The mock also serves a custom JSON audio source at `http://127.0.0.1:8766/audio?term={term}&reading={reading}`.
+
+To test with a slow Anki, add `--delay <action>=<seconds>` to the mock, once for each action. For example, `--delay guiBrowse=3` makes **✓** wait 3 seconds for Anki's browser.
 
 ## Compare with Yomitan
 
