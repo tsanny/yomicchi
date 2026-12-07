@@ -42,7 +42,6 @@ extension Renderer {
     .audio-btn.none{cursor:default}
     .anki-btn.added{color:#1f9d55}
     .anki-btn.error{color:#d93025;cursor:default}
-    .anki-btn.busy{cursor:progress}
     .anki-btn.busy::before{content:"";position:absolute;left:6px;top:6px;box-sizing:border-box;width:10px;height:10px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
     """
