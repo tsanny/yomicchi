@@ -12,8 +12,6 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [0.2.1] - 2026-12-07
 
-0.2.1 came out only on PyPI.
-
 ### Changed
 
 - While a note is being added, **＋** shows a spinner and takes no more clicks.
