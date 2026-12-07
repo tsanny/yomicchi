@@ -147,9 +147,24 @@ private func selfTestUpdateAndBrowsers() {
     precondition(Browser.withYomitan(in: support).map(\.name) == ["Chrome", "Opera", "Firefox"])
 }
 
+/// The reopen case: ＋ on page A, then page B shows the same note (k1) while the add runs, then the add ends.
+private func selfTestAnkiAdds() {
+    var adding: Set<String> = ["k3"] // another add still running
+    precondition(startAdd("k1", at: 0, states: [.add], adding: &adding), "＋ did not start an add")
+    // Page B: canAddNotes still says ＋ for k1.
+    let keys = ["k0", "k1", "k1", "k3"]
+    let states = markAdding([.add, .add, .add, .add], keys: keys, adding: adding)
+    precondition(states == [.add, .adding, .adding, .adding], "page B does not show the running adds: \(states)")
+    precondition(!startAdd("k1", at: 1, states: states.map { _ in .add }, adding: &adding), "a second add of k1 started")
+    // The add ends: only page B's k1 spinners get the result.
+    let done = matchingEntries("k1", keys: keys, states: states, showing: .adding)
+    precondition(done == [1, 2], "the result of k1 goes to \(done), not [1, 2]")
+}
+
 /// `--selftest`: the geometry, update and detection logic, checked with preconditions so release builds keep them.
 private func selfTest() {
     selfTestUpdateAndBrowsers()
+    selfTestAnkiAdds()
     let capture = CGRect(x: 100, y: 200, width: 800, height: 100)
     precondition(globalRect(CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5), in: capture)
                  == CGRect(x: 500, y: 250, width: 200, height: 50))

@@ -60,6 +60,11 @@ enum Mining {
         return NoteContext(entry: entry, cloze: cloze, documentTitle: scan?.documentTitle ?? "", searchQuery: query, translator: translator)
     }
 
+    /// The note's identity: the deck scope and first field that Anki's duplicate check uses.
+    static func noteKey(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings) -> String {
+        settings.note(context(entry, query: query, scan: scan, translator: nil), firstFieldOnly: true).duplicateQuery
+    }
+
     /// One state per entry, or nil when Anki is not set up or does not answer within the 1 s timeout.
     static func states(_ result: LookupResult, query: String, scan: ScanContext?, settings: AnkiSettings) -> [AnkiButtonState]? {
         guard settings.isConfigured, !result.entries.isEmpty, let anki = try? AnkiConnect(settings) else { return nil }
@@ -88,7 +93,7 @@ enum Mining {
     /// Opens the entry's existing notes in Anki's browser.
     static func view(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings) throws {
         let anki = try AnkiConnect(settings)
-        let query = settings.note(context(entry, query: query, scan: scan, translator: nil), firstFieldOnly: true).duplicateQuery
+        let query = noteKey(entry, query: query, scan: scan, settings: settings)
         let ids = try anki.findNotes(query)
         try anki.guiBrowse(ids.isEmpty ? query : "nid:" + ids.map(String.init).joined(separator: ","))
     }

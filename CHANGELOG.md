@@ -8,6 +8,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 - While a note is being added, **＋** shows a spinner and takes no more clicks.
 
+### Fixed
+
+- A note that is still being added when you close the popup or look up another word keeps its spinner. Look the word up again and its button shows the spinner, then **✓** or **!**, and you cannot add the note a second time.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

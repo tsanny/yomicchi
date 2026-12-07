@@ -31,6 +31,22 @@ func popupFrame(below anchor: NSRect, in visible: NSRect) -> NSRect {
                   width: popupSize.width, height: popupSize.height)
 }
 
+/// `states` with a spinner on each entry whose note key is in `adding`. canAddNotes still says ＋ while an add runs.
+func markAdding(_ states: [AnkiButtonState], keys: [String], adding: Set<String>) -> [AnkiButtonState] {
+    states.enumerated().map { i, state in i < keys.count && adding.contains(keys[i]) ? .adding : state }
+}
+
+/// The entries whose note key is `key`. With `showing`, only those whose button is in that state.
+func matchingEntries(_ key: String, keys: [String], states: [AnkiButtonState], showing: AnkiButtonState?) -> [Int] {
+    states.indices.filter { $0 < keys.count && keys[$0] == key && (showing == nil || states[$0] == showing) }
+}
+
+/// ＋ on entry `index` starts an add of note `key` only when its button is ＋ and no add of that note runs.
+func startAdd(_ key: String, at index: Int, states: [AnkiButtonState]?, adding: inout Set<String>) -> Bool {
+    guard let states, states.indices.contains(index), states[index] == .add else { return false }
+    return adding.insert(key).inserted
+}
+
 /// A borderless panel refuses key status by default. Key status lets the user select and copy text.
 private final class PopupPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -48,6 +64,8 @@ final class Popup: NSObject, WKNavigationDelegate {
     private var current: PopupContent?
     /// Bumped whenever the page changes, so a slow Anki reply for an older page is dropped.
     private var generation = 0
+    /// Keys of the notes being added (see Mining.noteKey). It outlives pages and hide(), so any page can show the spinner.
+    private var adding: Set<String> = []
     /// Escape closes the popup, the same as a click outside it.
     private lazy var escape = EscapeKey { [weak self] in self?.hide() }
     /// The last clip, kept so 🔊 can replay it without a download.
@@ -133,10 +151,18 @@ final class Popup: NSObject, WKNavigationDelegate {
         Task {
             let states = await Task.detached { Mining.states(result, query: content.query, scan: content.scan, settings: settings) }.value
             guard let states, page == generation, var shown = current else { return }
-            shown.states = states
+            shown.states = withAdds(states, result, query: content.query, scan: content.scan, settings: settings)
             current = shown
             load(shown.page)
         }
+    }
+
+    /// AnkiConnect's states, with a spinner on each entry whose note is still being added.
+    private func withAdds(_ states: [AnkiButtonState]?, _ result: LookupResult, query: String, scan: ScanContext?,
+                          settings: AnkiSettings) -> [AnkiButtonState]? {
+        guard !adding.isEmpty, let states else { return states }
+        let keys = result.entries.map { Mining.noteKey($0, query: query, scan: scan, settings: settings) }
+        return markAdding(states, keys: keys, adding: adding)
     }
 
     func hide() {
@@ -185,7 +211,8 @@ final class Popup: NSObject, WKNavigationDelegate {
             do {
                 if let result = try await lookup.lookup(q) {
                     let settings = loadAnkiSettings()
-                    let states = await Task.detached { Mining.states(result, query: q, scan: nil, settings: settings) }.value
+                    let states = withAdds(await Task.detached { Mining.states(result, query: q, scan: nil, settings: settings) }.value,
+                                          result, query: q, scan: nil, settings: settings)
                     content = PopupContent(html: Renderer.html(result, anki: states), anchor: .null, result: result, query: q, states: states)
                 } else {
                     content = PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: .null)
@@ -201,17 +228,18 @@ final class Popup: NSObject, WKNavigationDelegate {
     }
 
     /// ＋ adds the entry as a note, with a spinner while it runs. ✓ shows its notes in Anki's browser.
-    /// The button then shows the outcome.
+    /// The button then shows the outcome. An add's outcome goes to every button of that note on the page shown when it ends.
     private func anki(_ action: String, entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
-        if action != "/view" {
-            // A fast double click can send a second ＋ before the spinner replaces it.
-            guard let states = content.states, states.indices.contains(index), states[index] == .add else { return }
-            setAnkiState(.adding, entry: index)
-        }
         let entry = result.entries[index]
         let page = generation
         let settings = loadAnkiSettings()
+        let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
+        if action != "/view" {
+            // A fast double click, or the same note on another entry or page, must not add twice.
+            guard startAdd(key, at: index, states: content.states, adding: &adding) else { return }
+            setAnkiState(.adding, key: key, settings: settings)
+        }
         Task {
             let translator = await lookup.currentTranslator()
             let state: AnkiButtonState? = await Task.detached {
@@ -226,9 +254,20 @@ final class Popup: NSObject, WKNavigationDelegate {
                     return .error(error.localizedDescription)
                 }
             }.value
-            guard let state, page == generation else { return }
-            setAnkiState(state, entry: index)
+            guard action != "/view" else {
+                if let state, page == generation { setAnkiState(state, entry: index) }
+                return
+            }
+            adding.remove(key)
+            if let state { setAnkiState(state, key: key, settings: settings, showing: .adding) }
         }
+    }
+
+    /// Sets `state` on every entry of the current page whose note is `key`. With `showing`, only on entries in that state.
+    private func setAnkiState(_ state: AnkiButtonState, key: String, settings: AnkiSettings, showing: AnkiButtonState? = nil) {
+        guard let shown = current, let result = shown.result, let states = shown.states else { return }
+        let keys = result.entries.map { Mining.noteKey($0, query: shown.query, scan: shown.scan, settings: settings) }
+        for i in matchingEntries(key, keys: keys, states: states, showing: showing) { setAnkiState(state, entry: i) }
     }
 
     /// The only way a button changes once the page shows. It swaps that one element, so the scroll position stays.
