@@ -157,16 +157,17 @@ public final class Translator: @unchecked Sendable {
 /// The Anki button of one popup entry: add, then adding, then added or error.
 public enum AnkiButtonState: Sendable, Equatable {
     case add
-    /// An add is running. The button shows a spinner and takes no clicks.
+    /// A write to Anki is running. The button shows a spinner and takes no clicks.
     case adding
-    case added(noteIDs: [Int])
+    /// `duplicate` sets the button beside ✓: none for prevent, ＋ for new, ↻ for overwrite.
+    case added(noteIDs: [Int], duplicate: DuplicateBehavior = .prevent)
     case error(String)
 }
 
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
-    /// With `anki`, each entry gets a ＋ (yomicchi://anki/add?entry=N), ✓ (yomicchi://anki/view?entry=N),
+    /// With `anki`, each entry gets a ＋ (yomicchi://anki/write?entry=N), ✓ (yomicchi://anki/view?entry=N),
     /// spinner or error button. nil shows no buttons. Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
     public static func html(_ result: LookupResult, anki: [AnkiButtonState]?, noAudio: Set<Int> = []) -> String {
         resultPage(result, anki: anki, noAudio: noAudio)

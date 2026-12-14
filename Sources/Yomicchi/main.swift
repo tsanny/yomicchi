@@ -19,7 +19,9 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
         switch state {
         case .add: "＋"
         case .adding: "…"
-        case .added: "✓"
+        case .added(_, .prevent): "✓"
+        case .added(_, .new): "✓＋"
+        case .added(_, .overwrite): "✓↻"
         case .error(let message): "error(\(message))"
         }
     }.joined(separator: " ")
@@ -86,11 +88,16 @@ private func runOCRCommand(_ args: [String]) async {
         guard settings.isConfigured else { return print("anki: not set up in \(ankiSettingsURL.path)") }
         let scanContext = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: values["--title"] ?? "")
         print("anki: \(settings.server), deck \(settings.deck), note type \(settings.model)")
-        print("anki buttons before: \(describe(Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)))")
+        let before = Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)
+        print("anki buttons before: \(describe(before))")
         guard flags.contains("--anki-add") else { return }
         do {
-            let id = try Mining.add(entry, query: hit.lookupText, scan: scanContext, settings: settings, translator: await lookup.currentTranslator())
-            print("anki: added note \(id) for \(entry.term)")
+            // Like the popup's button. ✓ alone offers no write, so try a plain ＋ to show that Anki refuses the duplicate.
+            let translator = await lookup.currentTranslator()
+            var running: Set<String> = []
+            let write = startWrite("", at: 0, states: before, adding: &running) ?? .prevent
+            let id = try Mining.write(write, entry, query: hit.lookupText, scan: scanContext, settings: settings, translator: translator)
+            print("anki: \(write == .overwrite ? "overwrote" : "added") note \(id) for \(entry.term)")
         } catch {
             print("anki: add failed: \(error.localizedDescription)")
         }
@@ -150,12 +157,15 @@ private func selfTestUpdateAndBrowsers() {
 /// The reopen case: ＋ on page A, then page B shows the same note (k1) while the add runs, then the add ends.
 private func selfTestAnkiAdds() {
     var adding: Set<String> = ["k3"] // another add still running
-    precondition(startAdd("k1", at: 0, states: [.add], adding: &adding), "＋ did not start an add")
+    precondition(startWrite("k1", at: 0, states: [.add], adding: &adding) == .prevent, "＋ did not start an add")
     // Page B: canAddNotes still says ＋ for k1.
     let keys = ["k0", "k1", "k1", "k3"]
     let states = markAdding([.add, .add, .add, .add], keys: keys, adding: adding)
     precondition(states == [.add, .adding, .adding, .adding], "page B does not show the running adds: \(states)")
-    precondition(!startAdd("k1", at: 1, states: states.map { _ in .add }, adding: &adding), "a second add of k1 started")
+    precondition(nil == startWrite("k1", at: 1, states: states.map { _ in .add }, adding: &adding), "a second add of k1 started")
+    precondition(startWrite("k5", at: 0, states: [.added(noteIDs: [], duplicate: .new)], adding: &adding) == .new, "＋ beside ✓ did not add again")
+    precondition(startWrite("k7", at: 0, states: [.added(noteIDs: [], duplicate: .overwrite)], adding: &adding) == .overwrite, "↻ did not overwrite")
+    precondition(nil == startWrite("k6", at: 0, states: [.added(noteIDs: [])], adding: &adding), "✓ alone started an add")
     // The add ends: only page B's k1 spinners get the result.
     let done = matchingEntries("k1", keys: keys, states: states, showing: .adding)
     precondition(done == [1, 2], "the result of k1 goes to \(done), not [1, 2]")

@@ -55,12 +55,14 @@ func lookup(_ text: String, store: DictionaryStore, html: Bool, anki: String? = 
     let result = try translator.lookup(text)
     let elapsed = ms(since: start)
     if html {
-        // Anki button states to preview, one per entry: add, adding, added or error:<message>.
+        // Anki button states to preview, one per entry: add, adding, added, added-again, added-overwrite or error:<message>.
         let states = anki.map { $0.split(separator: ",").map { s -> AnkiButtonState in
             switch s {
             case "add": .add
             case "adding": .adding
             case "added": .added(noteIDs: [])
+            case "added-again": .added(noteIDs: [], duplicate: .new)
+            case "added-overwrite": .added(noteIDs: [], duplicate: .overwrite)
             default: .error(String(s.drop { $0 != ":" }.dropFirst()))
             }
         } }

@@ -41,10 +41,17 @@ func matchingEntries(_ key: String, keys: [String], states: [AnkiButtonState], s
     states.indices.filter { $0 < keys.count && keys[$0] == key && (showing == nil || states[$0] == showing) }
 }
 
-/// ＋ on entry `index` starts an add of note `key` only when its button is ＋ and no add of that note runs.
-func startAdd(_ key: String, at index: Int, states: [AnkiButtonState]?, adding: inout Set<String>) -> Bool {
-    guard let states, states.indices.contains(index), states[index] == .add else { return false }
-    return adding.insert(key).inserted
+/// The write that ＋ or ↻ on entry `index` starts, from what its button shows (see Mining.write).
+/// nil when the button offers none or a write of note `key` already runs.
+func startWrite(_ key: String, at index: Int, states: [AnkiButtonState]?, adding: inout Set<String>) -> DuplicateBehavior? {
+    guard let states, states.indices.contains(index) else { return nil }
+    let write: DuplicateBehavior
+    switch states[index] {
+    case .add: write = .prevent
+    case .added(_, let duplicate) where duplicate != .prevent: write = duplicate
+    default: return nil
+    }
+    return adding.insert(key).inserted ? write : nil
 }
 
 /// A borderless panel refuses key status by default. Key status lets the user select and copy text.
@@ -274,7 +281,12 @@ final class Popup: NSObject, WKNavigationDelegate {
         case "lookup":
             if let q = items.first(where: { $0.name == "q" })?.value { lookUp(q) }
         case "anki":
-            if let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) { anki(url.path, entry: entry) }
+            guard let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) else { break }
+            switch url.path {
+            case "/view": viewNotes(entry: entry)
+            case "/write": write(entry: entry)
+            default: break
+            }
         case "audio":
             if let entry = items.first(where: { $0.name == "entry" })?.value.flatMap(Int.init) { playAudio(entry: entry) }
         default:
@@ -306,39 +318,47 @@ final class Popup: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// ＋ adds the entry as a note, with a spinner while it runs. ✓ shows its notes in Anki's browser.
-    /// The button then shows the outcome. An add's outcome goes to every button of that note on the page shown when it ends.
-    private func anki(_ action: String, entry index: Int) {
+    /// ✓ shows the entry's notes in Anki's browser. An error replaces the button.
+    private func viewNotes(entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
         let entry = result.entries[index]
         let page = generation
         let settings = loadAnkiSettings()
-        let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
-        if action != "/view" {
-            // A fast double click, or the same note on another entry or page, must not add twice.
-            guard startAdd(key, at: index, states: content.states, adding: &Popup.adding) else { return }
-            setAnkiState(.adding, key: key, settings: settings)
+        Task {
+            let failure = await Task.detached { () -> String? in
+                do {
+                    try Mining.view(entry, query: content.query, scan: content.scan, settings: settings)
+                    return nil
+                } catch {
+                    return error.localizedDescription
+                }
+            }.value
+            if let failure, page == generation { setAnkiState(.error(failure), entry: index) }
         }
+    }
+
+    /// ＋ adds the entry as a note and ↻ updates its note, with a spinner while it runs.
+    /// The outcome goes to every button of that note on the page shown when it ends.
+    private func write(entry index: Int) {
+        guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
+        let entry = result.entries[index]
+        let settings = loadAnkiSettings()
+        let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
+        // A fast double click, or the same note on another entry or page, must not write twice.
+        guard let write = startWrite(key, at: index, states: content.states, adding: &Popup.adding) else { return }
+        setAnkiState(.adding, key: key, settings: settings)
         Task {
             let translator = await lookup.currentTranslator()
-            let state: AnkiButtonState? = await Task.detached {
+            let state: AnkiButtonState = await Task.detached {
                 do {
-                    if action == "/view" {
-                        try Mining.view(entry, query: content.query, scan: content.scan, settings: settings)
-                        return nil
-                    }
-                    let id = try Mining.add(entry, query: content.query, scan: content.scan, settings: settings, translator: translator)
-                    return .added(noteIDs: [id])
+                    let id = try Mining.write(write, entry, query: content.query, scan: content.scan, settings: settings, translator: translator)
+                    return .added(noteIDs: [id], duplicate: settings.duplicateBehavior)
                 } catch {
                     return .error(error.localizedDescription)
                 }
             }.value
-            guard action != "/view" else {
-                if let state, page == generation { setAnkiState(state, entry: index) }
-                return
-            }
             Popup.adding.remove(key)
-            if let state { setAnkiState(state, key: key, settings: settings, showing: .adding) }
+            setAnkiState(state, key: key, settings: settings, showing: .adding)
         }
     }
 

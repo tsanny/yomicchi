@@ -16,14 +16,14 @@ public struct AnkiNote: Sendable {
     public var tags: [String]
     public var duplicateScope: DuplicateScope
 
-    /// AnkiConnect's note object. Duplicates are refused, in the scope Yomitan sends.
-    var json: [String: Any] {
+    /// AnkiConnect's note object, with the duplicate scope Yomitan sends.
+    func json(allowDuplicate: Bool) -> [String: Any] {
         let root = deck.components(separatedBy: "::").first ?? deck
         return [
             "deckName": deck, "modelName": model, "tags": tags,
             "fields": Dictionary(fields.map { ($0.name, $0.value) }, uniquingKeysWith: { a, _ in a }),
             "options": [
-                "allowDuplicate": false,
+                "allowDuplicate": allowDuplicate,
                 "duplicateScope": duplicateScope == .collection ? "collection" : "deck",
                 "duplicateScopeOptions": [
                     "deckName": duplicateScope == .deckRoot ? root : NSNull(),
@@ -34,14 +34,14 @@ public struct AnkiNote: Sendable {
         ]
     }
 
-    /// Yomitan's duplicate search: the deck scope and the first field.
+    /// Yomitan's duplicate search: the deck scope and the first field, in this note type only, as canAddNotes checks.
     public var duplicateQuery: String {
         func quoted(_ s: String) -> String { s.replacingOccurrences(of: "\"", with: "") }
-        var query = ""
+        var query = "\"note:\(quoted(model))\" "
         switch duplicateScope {
         case .collection: break
-        case .deck: query = "\"deck:\(quoted(deck))\" "
-        case .deckRoot: query = "\"deck:\(quoted(deck.components(separatedBy: "::").first ?? deck))\" "
+        case .deck: query += "\"deck:\(quoted(deck))\" "
+        case .deckRoot: query += "\"deck:\(quoted(deck.components(separatedBy: "::").first ?? deck))\" "
         }
         guard let first = fields.first else { return query }
         return query + "\"\(first.name.lowercased()):\(quoted(first.value))\""
@@ -60,6 +60,12 @@ extension AnkiSettings {
 
     public var usesScreenshot: Bool { fields.contains { AnkiMarkers.markers(in: $0.template).contains("screenshot") } }
     public var usesAudio: Bool { fields.contains { AnkiMarkers.markers(in: $0.template).contains("audio") } }
+}
+
+/// A note in Anki, as notesInfo gives it.
+public struct AnkiNoteInfo: Sendable {
+    public let id: Int
+    public let fields: [String: String]
 }
 
 /// Final so the URLSession callback can fill it from another thread while the caller waits.
@@ -145,25 +151,39 @@ public struct AnkiConnect: Sendable {
     /// Anki can take seconds to open its browser on a large collection.
     public func guiBrowse(_ query: String) throws { _ = try call("guiBrowse", ["query": query], timeout: max(timeout, 10)) }
 
-    /// The new note's id. A duplicate is refused with AnkiConnect's "duplicate" error.
-    public func addNote(_ note: AnkiNote) throws -> Int {
-        try call("addNote", ["note": note.json], as: Int.self, timeout: max(timeout, 5))
+    /// The new note's id. Unless `allowDuplicate`, a duplicate is refused with AnkiConnect's "duplicate" error.
+    public func addNote(_ note: AnkiNote, allowDuplicate: Bool = false) throws -> Int {
+        try call("addNote", ["note": note.json(allowDuplicate: allowDuplicate)], as: Int.self, timeout: max(timeout, 5))
     }
 
     /// One button state per note: .add, .added for a duplicate (ids are found when the user opens it), or .error.
     public func canAddNotes(_ notes: [AnkiNote]) throws -> [AnkiButtonState] {
-        let params: [String: Any] = ["notes": notes.map(\.json)]
+        let params: [String: Any] = ["notes": notes.map { $0.json(allowDuplicate: false) }]
+        let added = AnkiButtonState.added(noteIDs: [])
         do {
             let results = try call("canAddNotesWithErrorDetail", params, as: [[String: Any]].self)
             return results.map { r in
                 if r["canAdd"] as? Bool == true { return .add }
                 let error = r["error"] as? String ?? "Cannot add"
-                return error.contains("duplicate") ? .added(noteIDs: []) : .error(error)
+                return error.contains("duplicate") ? added : .error(error)
             }
         } catch let error as AnkiConnectError where error.message.contains("unsupported action") {
             // AnkiConnect before 2023: no reason given, so false is taken as a duplicate.
-            return try call("canAddNotes", params, as: [Bool].self).map { $0 ? .add : .added(noteIDs: []) }
+            return try call("canAddNotes", params, as: [Bool].self).map { $0 ? .add : added }
         }
+    }
+
+    /// The first note in Anki that `note` duplicates, as Yomitan's overwrite picks it.
+    public func duplicateNote(of note: AnkiNote) throws -> AnkiNoteInfo {
+        guard let id = try findNotes(note.duplicateQuery).first else { throw AnkiConnectError("The note is no longer in Anki") }
+        guard let info = try call("notesInfo", ["notes": [id]], as: [[String: Any]].self).first,
+              let fields = info["fields"] as? [String: [String: Any]]
+        else { throw AnkiConnectError("AnkiConnect sent an unexpected result for notesInfo") }
+        return AnkiNoteInfo(id: id, fields: fields.compactMapValues { $0["value"] as? String })
+    }
+
+    public func updateNoteFields(id: Int, fields: [String: String]) throws {
+        _ = try call("updateNoteFields", ["note": ["id": id, "fields": fields] as [String: Any]], timeout: max(timeout, 5))
     }
 
     /// Stores `data` in Anki's media folder. Returns the stored file name.

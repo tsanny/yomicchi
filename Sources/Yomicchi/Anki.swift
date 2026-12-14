@@ -62,19 +62,50 @@ enum Mining {
 
     /// The note's identity: the deck scope and first field that Anki's duplicate check uses.
     static func noteKey(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings) -> String {
-        settings.note(context(entry, query: query, scan: scan, translator: nil), firstFieldOnly: true).duplicateQuery
+        keyNote(entry, query: query, scan: scan, settings: settings).duplicateQuery
+    }
+
+    /// The first field only: what Anki's duplicate check compares.
+    private static func keyNote(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings) -> AnkiNote {
+        settings.note(context(entry, query: query, scan: scan, translator: nil), firstFieldOnly: true)
     }
 
     /// One state per entry, or nil when Anki is not set up or does not answer within the 1 s timeout.
     static func states(_ result: LookupResult, query: String, scan: ScanContext?, settings: AnkiSettings) -> [AnkiButtonState]? {
         guard settings.isConfigured, !result.entries.isEmpty, let anki = try? AnkiConnect(settings) else { return nil }
-        let notes = result.entries.map { settings.note(context($0, query: query, scan: scan, translator: nil), firstFieldOnly: true) }
-        return try? anki.canAddNotes(notes)
+        let notes = result.entries.map { keyNote($0, query: query, scan: scan, settings: settings) }
+        return try? anki.canAddNotes(notes).map {
+            if case .added(let ids, _) = $0 { .added(noteIDs: ids, duplicate: settings.duplicateBehavior) } else { $0 }
+        }
     }
 
-    /// Adds `entry` as a note. Media is fetched only when a template uses it. Returns the note id.
-    static func add(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?) throws -> Int {
+    /// Writes `entry` the way its button asks: `.prevent` is a plain ＋, which still lets Anki refuse a note added since
+    /// the popup opened. `.new` is ＋ beside ✓ and adds a duplicate, `.overwrite` is ↻. Returns the note's id.
+    static func write(_ duplicate: DuplicateBehavior, _ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings,
+                      translator: Translator?) throws -> Int {
         let anki = try AnkiConnect(settings, timeout: 5)
+        switch duplicate {
+        case .prevent, .new:
+            return try anki.addNote(note(entry, query: query, scan: scan, settings: settings, translator: translator, anki: anki),
+                                    allowDuplicate: duplicate == .new)
+        case .overwrite:
+            return try overwrite(entry, query: query, scan: scan, settings: settings, translator: translator, anki: anki)
+        }
+    }
+
+    /// Merges `entry` into the first note it duplicates, as Yomitan's overwrite does. Returns that note's id.
+    private static func overwrite(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?,
+                                  anki: AnkiConnect) throws -> Int {
+        // Found before the media is stored, so a missing note leaves no files in Anki.
+        let existing = try anki.duplicateNote(of: keyNote(entry, query: query, scan: scan, settings: settings))
+        let note = try note(entry, query: query, scan: scan, settings: settings, translator: translator, anki: anki)
+        try anki.updateNoteFields(id: existing.id, fields: settings.overwrittenFields(note, existing: existing.fields))
+        return existing.id
+    }
+
+    /// The full note. Media is stored only when a template uses it.
+    private static func note(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?,
+                             anki: AnkiConnect) throws -> AnkiNote {
         var note = context(entry, query: query, scan: scan, translator: translator)
         if settings.usesScreenshot, let image = scan?.image, let png = pngData(image) {
             note.screenshotFile = try anki.storeMediaFile(filename: AnkiConnect.mediaFileName("screenshot", bytes: png, ext: "png"), data: png)
@@ -87,7 +118,7 @@ enum Mining {
                 NSLog("Yomicchi: audio failed: %@", error.localizedDescription)
             }
         }
-        return try anki.addNote(settings.note(note))
+        return settings.note(note)
     }
 
     /// Opens the entry's existing notes in Anki's browser.

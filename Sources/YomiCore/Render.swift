@@ -41,6 +41,8 @@ extension Renderer {
     .anki-btn{right:26px}
     .audio-btn.none{cursor:default}
     .anki-btn.added{color:#1f9d55}
+    .anki-btn.again{right:52px}
+    .head:has(.again){padding-right:78px}
     .anki-btn.error{color:#d93025;cursor:default}
     .anki-btn.busy::before{content:"";position:absolute;left:6px;top:6px;box-sizing:border-box;width:10px;height:10px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
@@ -87,14 +89,26 @@ extension Renderer {
         }.joined(), dictionaryCSS: dictionaryCSS)
     }
 
+    /// The popup swaps the whole span by its id when the state changes.
     static func buttonHTML(_ state: AnkiButtonState, entry: Int) -> String {
-        let id = "id=\"anki-\(entry)\""
-        return switch state {
-        case .add: "<a \(id) class=\"anki-btn\" href=\"yomicchi://anki/add?entry=\(entry)\" title=\"Add to Anki\">＋</a>"
-        case .adding: "<span \(id) class=\"anki-btn busy\" title=\"Adding to Anki…\"></span>"
-        case .added: "<a \(id) class=\"anki-btn added\" href=\"yomicchi://anki/view?entry=\(entry)\" title=\"In Anki. Click to show it in the browser.\">✓</a>"
-        case .error(let message): "<span \(id) class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
+        func link(_ path: String, _ symbol: String, _ classes: String, _ title: String) -> String {
+            "<a class=\"\(classes)\" href=\"yomicchi://anki/\(path)?entry=\(entry)\" title=\"\(title)\">\(symbol)</a>"
         }
+        func beside(_ duplicate: DuplicateBehavior) -> String {
+            switch duplicate {
+            case .prevent: ""
+            case .new: link("write", "＋", "anki-btn again", "Add to Anki again")
+            case .overwrite: link("write", "↻", "anki-btn again", "Update the note in Anki")
+            }
+        }
+        let button = switch state {
+        case .add: link("write", "＋", "anki-btn", "Add to Anki")
+        case .adding: "<span class=\"anki-btn busy\" title=\"Saving to Anki…\"></span>"
+        case .added(_, let duplicate):
+            beside(duplicate) + link("view", "✓", "anki-btn added", "In Anki. Click to show it in the browser.")
+        case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
+        }
+        return "<span id=\"anki-\(entry)\">\(button)</span>"
     }
 
     private static func entryHTML(_ e: TermEntry, audio: String, button: String?) -> String {
@@ -378,7 +392,7 @@ extension SelfTest {
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }
         let muted = Renderer.html(LookupResult(entries: [entry, entry], matchLength: 1), anki: [.add, .add], noAudio: [0])
-        failures += ["title=\"No audio found\">🔇</span><a id=\"anki-0\" class=\"anki-btn\" href=\"yomicchi://anki/add?entry=0\"",
+        failures += ["title=\"No audio found\">🔇</span><span id=\"anki-0\"><a class=\"anki-btn\" href=\"yomicchi://anki/write?entry=0\"",
                      "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=1\""]
             .filter { !muted.contains($0) }.map { "missing \($0)" }
         if muted.contains("yomicchi://audio?entry=0") { failures.append("no-audio entry still links to audio") }
@@ -389,16 +403,24 @@ extension SelfTest {
             .filter { !page.contains($0) }.map { "missing \($0)" }
         if page.components(separatedBy: "[data-dictionary=").count != 2 { failures.append("dictionary styles not added once") }
         // The popup swaps one button by its id, so every state needs it and the page must hold the same markup.
-        let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]), .error("e")]
+        let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]), .added(noteIDs: [1], duplicate: .new), .added(noteIDs: [1], duplicate: .overwrite), .error("e")]
         let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)
         for (i, state) in states.enumerated() {
             let button = Renderer.ankiButton(state, entry: i)
             if !button.contains("id=\"anki-\(i)\"") { failures.append("no id=\"anki-\(i)\" in \(button)") }
             if !buttons.contains(button) { failures.append("page lacks \(button)") }
         }
+        let again = Renderer.ankiButton(.added(noteIDs: [], duplicate: .new), entry: 3)
+        if !Renderer.ankiButton(.added(noteIDs: [], duplicate: .overwrite), entry: 4).contains("href=\"yomicchi://anki/write?entry=4\" title=\"Update the note in Anki\">↻<") {
+            failures.append("a duplicate to overwrite lacks ↻")
+        }
+        if !again.contains("href=\"yomicchi://anki/write?entry=3\"") || !again.contains("yomicchi://anki/view?entry=3") {
+            failures.append("a duplicate that may be added again lacks ＋ or ✓: \(again)")
+        }
+        if Renderer.ankiButton(.added(noteIDs: []), entry: 2).contains("anki/write") { failures.append("prevented duplicate has ＋") }
         let busy = Renderer.ankiButton(.adding, entry: 1)
         if !busy.contains("class=\"anki-btn busy\"") { failures.append("adding button is not busy: \(busy)") }
-        if busy.contains("yomicchi://anki/") || buttons.contains("yomicchi://anki/add?entry=1") { failures.append("adding button is clickable") }
+        if busy.contains("yomicchi://anki/") || buttons.contains("yomicchi://anki/write?entry=1") { failures.append("adding button is clickable") }
         return failures
     }
 }

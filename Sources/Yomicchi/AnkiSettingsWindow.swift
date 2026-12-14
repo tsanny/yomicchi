@@ -62,8 +62,8 @@ final class AnkiSettingsModel: ObservableObject {
             if reset || !self.settings.fields.contains(where: { !$0.template.isEmpty }) {
                 self.settings.fields = defaults
             } else {
-                let templates = Dictionary(self.settings.fields.map { ($0.name, $0.template) }, uniquingKeysWith: { a, _ in a })
-                self.settings.fields = names.map { AnkiSettings.Field(name: $0, template: templates[$0] ?? "") }
+                let old = Dictionary(self.settings.fields.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+                self.settings.fields = names.map { old[$0] ?? AnkiSettings.Field(name: $0, template: "") }
             }
         }
     }
@@ -144,6 +144,9 @@ struct AnkiSettingsView: View {
                         Text("Deck").tag(DuplicateScope.deck)
                         Text("Deck root").tag(DuplicateScope.deckRoot)
                     }
+                    Picker("When a duplicate is found", selection: $model.settings.duplicateBehavior) {
+                        ForEach(DuplicateBehavior.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
                     Toggle("Compact glossary tags", isOn: $model.settings.compactTags)
                 }
                 Section("Fields") {
@@ -152,7 +155,16 @@ struct AnkiSettingsView: View {
                     }
                     ForEach($model.settings.fields, id: \.name) { $field in
                         VStack(alignment: .leading, spacing: 2) {
-                            TextField(field.name, text: $field.template)
+                            HStack {
+                                TextField(field.name, text: $field.template)
+                                if model.settings.duplicateBehavior == .overwrite {
+                                    Picker("Overwrite", selection: $field.overwrite) {
+                                        ForEach(OverwriteMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                                    }
+                                    .labelsHidden().fixedSize()
+                                    .help("When ↻ updates a note: Coalesce keeps the old value unless it is empty, Coalesce new takes the new value unless it is empty, Skip keeps the old value, Append and Prepend join both, Overwrite takes the new value.")
+                                }
+                            }
                             let unsupported = AnkiMarkers.unsupportedMarkers(in: field.template, dictionaries: model.dictionaries)
                             if !unsupported.isEmpty {
                                 Text("Renders empty: " + unsupported.map { "{\($0)}" }.joined(separator: " "))
@@ -221,5 +233,29 @@ enum AnkiSettingsWindow {
             exit(1)
         }
         print("wrote \(path) (\(rep.pixelsWide)x\(rep.pixelsHigh))")
+    }
+}
+
+/// Yomitan's names for the choices.
+private extension DuplicateBehavior {
+    var label: String {
+        switch self {
+        case .prevent: "Prevent adding"
+        case .new: "Allow adding"
+        case .overwrite: "Allow overwriting"
+        }
+    }
+}
+
+private extension OverwriteMode {
+    var label: String {
+        switch self {
+        case .coalesce: "Coalesce"
+        case .coalesceNew: "Coalesce new"
+        case .skip: "Skip"
+        case .append: "Append"
+        case .prepend: "Prepend"
+        case .overwrite: "Overwrite"
+        }
     }
 }

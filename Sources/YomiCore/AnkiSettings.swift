@@ -6,16 +6,49 @@ public enum DuplicateScope: String, Codable, CaseIterable, Sendable {
     case deckRoot = "deck-root"
 }
 
+/// What the popup offers for a word already in Anki: Yomitan's anki.duplicateBehavior.
+public enum DuplicateBehavior: String, Codable, CaseIterable, Sendable {
+    case prevent
+    /// Adds another note.
+    case new
+    /// Updates the first note found, field by field with each field's OverwriteMode.
+    case overwrite
+}
+
+/// How an overwrite merges a field: Yomitan's anki field overwriteMode.
+public enum OverwriteMode: String, Codable, CaseIterable, Sendable {
+    case coalesce, coalesceNew = "coalesce-new", skip, append, prepend, overwrite
+
+    public func merge(existing: String, new: String) -> String {
+        switch self {
+        case .coalesce: existing.isEmpty ? new : existing
+        case .coalesceNew: new.isEmpty ? existing : new
+        case .skip: existing
+        case .append: existing + new
+        case .prepend: new + existing
+        case .overwrite: new
+        }
+    }
+}
+
 /// The Anki options. Saved as anki.json next to the dictionary database.
 public struct AnkiSettings: Codable, Equatable, Sendable {
     public struct Field: Codable, Equatable, Sendable {
         public var name: String
         /// Text with Yomitan {marker}s.
         public var template: String
+        public var overwrite: OverwriteMode
 
-        public init(name: String, template: String) {
+        public init(name: String, template: String, overwrite: OverwriteMode = .coalesce) {
             self.name = name
             self.template = template
+            self.overwrite = overwrite
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(name: try c.decode(String.self, forKey: .name), template: try c.decode(String.self, forKey: .template),
+                      overwrite: try c.decodeIfPresent(OverwriteMode.self, forKey: .overwrite) ?? .coalesce)
         }
     }
 
@@ -27,6 +60,7 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
     public var fields: [Field] = []
     public var tags = ["yomicchi"]
     public var duplicateScope = DuplicateScope.collection
+    public var duplicateBehavior = DuplicateBehavior.new
     /// Tried in order for the popup's 🔊 and for {audio}. Empty means jpod101.
     public var audioSources: [AudioSource] = []
     /// Yomitan's audio.enableDefaultAudioSources: after audioSources, also try the defaults it lacks.
@@ -47,6 +81,7 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
         fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? d.fields
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? d.tags
         duplicateScope = try c.decodeIfPresent(DuplicateScope.self, forKey: .duplicateScope) ?? d.duplicateScope
+        duplicateBehavior = try c.decodeIfPresent(DuplicateBehavior.self, forKey: .duplicateBehavior) ?? d.duplicateBehavior
         audioSources = try c.decodeIfPresent([AudioSource].self, forKey: .audioSources) ?? d.audioSources
         defaultAudioSources = try c.decodeIfPresent(Bool.self, forKey: .defaultAudioSources) ?? d.defaultAudioSources
         compactTags = try c.decodeIfPresent(Bool.self, forKey: .compactTags) ?? d.compactTags
@@ -61,6 +96,14 @@ public struct AnkiSettings: Codable, Equatable, Sendable {
     public var audioSourcesToTry: [AudioSource] {
         let sources = audioSources.isEmpty ? [.jpod101] : audioSources
         return sources + (defaultAudioSources ? AudioSource.defaults.filter { !sources.contains($0) } : [])
+    }
+
+    /// Yomitan's _getOverwrittenNote: each field of `note` merged into the note in Anki by the field's overwrite mode.
+    public func overwrittenFields(_ note: AnkiNote, existing: [String: String]) -> [String: String] {
+        let modes = Dictionary(fields.map { ($0.name, $0.overwrite) }, uniquingKeysWith: { a, _ in a })
+        return Dictionary(note.fields.map { name, value in
+            (name, (modes[name] ?? .coalesce).merge(existing: existing[name] ?? "", new: value))
+        }, uniquingKeysWith: { a, _ in a })
     }
 
     /// A deck, a note type and at least one field with a template: enough to add notes.
@@ -102,6 +145,7 @@ extension AnkiSettings {
         settings.apiKey = anki["apiKey"] as? String ?? settings.apiKey
         settings.tags = anki["tags"] as? [String] ?? settings.tags
         settings.duplicateScope = (anki["duplicateScope"] as? String).flatMap(DuplicateScope.init) ?? settings.duplicateScope
+        settings.duplicateBehavior = (anki["duplicateBehavior"] as? String).flatMap(DuplicateBehavior.init) ?? settings.duplicateBehavior
         settings.compactTags = (profile["general"] as? [String: Any])?["compactTags"] as? Bool ?? false
 
         let formats = anki["cardFormats"] as? [[String: Any]]
@@ -110,7 +154,9 @@ extension AnkiSettings {
         settings.model = format["model"] as? String ?? ""
         // Before options v59 a field was a bare string, after it {value, overwriteMode}.
         let fields = (format["fields"] as? [String: Any] ?? [:]).map { name, value in
-            Field(name: name, template: value as? String ?? (value as? [String: Any])?["value"] as? String ?? "")
+            let field = value as? [String: Any]
+            return Field(name: name, template: value as? String ?? field?["value"] as? String ?? "",
+                         overwrite: (field?["overwriteMode"] as? String).flatMap(OverwriteMode.init) ?? .coalesce)
         }
         settings.fields = AnkiMarkers.orderedLikeLapis(fields)
 

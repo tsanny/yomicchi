@@ -5,7 +5,7 @@ Usage: tools/mock-ankiconnect.py <port> [--log requests.jsonl] [--api-key KEY] [
 
 POST / takes {action, version, params, key?} and returns {result, error}, like AnkiConnect 6:
 version, deckNames, modelNames, modelFieldNames, canAddNotes, canAddNotesWithErrorDetail, addNote,
-storeMediaFile, findNotes, guiBrowse, multi. Notes live in memory. A note is a duplicate when its first
+storeMediaFile, findNotes, notesInfo, updateNoteFields, guiBrowse, multi. Notes live in memory. A note is a duplicate when its first
 field's value was added before. GET /audio?term=&reading= returns a Yomitan audioSourceList, and
 GET /audio/<name>.mp3 a small audio file. Every request is appended to the log as one JSON line.
 --delay makes an action wait before it answers, like a real Anki with a large collection.
@@ -129,6 +129,17 @@ def run(action, params):
         return name
     if action == "findNotes":
         return find(params.get("query", ""))
+    if action == "notesInfo":
+        by_id = {n["id"]: n["note"] for n in notes}
+        return [{"noteId": i, "modelName": by_id[i]["modelName"], "tags": by_id[i].get("tags", []),
+                 "fields": {k: {"value": v, "order": o} for o, (k, v) in enumerate(by_id[i]["fields"].items())}}
+                if i in by_id else {} for i in params.get("notes", [])]
+    if action == "updateNoteFields":
+        target = next((n["note"] for n in notes if n["id"] == params["note"]["id"]), None)
+        if target is None:
+            raise AnkiError("note was not found")
+        target["fields"].update(params["note"].get("fields", {}))
+        return None
     if action == "guiBrowse":
         return find(params.get("query", ""))
     if action == "multi":

@@ -7,6 +7,7 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Added
 
 - Hold the scan key over a word in the popup to look it up in a second popup, as in Yomitan. It opens up to three more popups, each inside the last. To turn it off, uncheck **Scan Text in Popups** in the menu.
+- A word already in Anki shows ＋ beside ✓, so you can add it again, as Yomitan does by default. The Anki settings' **When a duplicate is found** sets this, as in Yomitan: **Prevent adding** shows ✓ only, and **Allow overwriting** shows ↻, which updates the note in Anki. Each field then has its own overwrite rule, such as fill only when empty (the default), append or replace.
 
 ### Fixed
 

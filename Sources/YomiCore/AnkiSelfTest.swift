@@ -54,6 +54,13 @@ extension SelfTest {
         func check(_ name: String, _ actual: String, _ expected: String) {
             if actual != expected { failures.append("\(name): got \(actual), want \(expected)") }
         }
+        var modes = AnkiSettings()
+        modes.fields = [.init(name: "A", template: ""), .init(name: "B", template: "", overwrite: .append),
+                        .init(name: "C", template: "", overwrite: .overwrite), .init(name: "D", template: "", overwrite: .coalesceNew)]
+        let merged = modes.overwrittenFields(AnkiNote(deck: "", model: "", fields: [("A", "a"), ("B", "b"), ("C", ""), ("D", ""), ("E", "e")],
+                                                      tags: [], duplicateScope: .collection),
+                                             existing: ["A": "", "B": "x", "C": "x", "D": "x", "E": "y"])
+        check("overwrite modes", merged.sorted { $0.key < $1.key }.map { "\($0)=\($1)" }.joined(separator: " "), "A=a B=xb C= D=x E=y")
         check("kebab oubunsha", AnkiMarkers.kebab("旺文社国語辞典 第十一版"), "旺文社国語辞典-第十一版")
         check("kebab jitendex", AnkiMarkers.kebab("Jitendex.org [2025-03-04]"), "jitendexorg-2025-03-04")
         check("kebab jmdict", AnkiMarkers.kebab("JMdict (English)"), "jmdict-english")
