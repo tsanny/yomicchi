@@ -4,6 +4,8 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 
 - Hold the scan key over a word in the popup to look it up in a second popup, as in Yomitan. It opens up to three more popups, each inside the last. To turn it off, uncheck **Scan Text in Popups** in the menu.
@@ -91,7 +93,8 @@ The first public release.
 - A PyPI package: `pipx install yomicchi` or `uv tool install yomicchi`, then `yomicchi` to start the app.
 - `scripts/build-app.sh` to build the app bundle, `scripts/package.sh` to make the release zip, `scripts/ci.sh` for the full check, and `scripts/dev-signing.sh` to keep the Screen Recording permission across local builds. CI runs the check on each push and pull request, and a `v*` tag makes a draft release.
 
-[Unreleased]: https://github.com/tsanny/yomicchi/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/tsanny/yomicchi/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/tsanny/yomicchi/releases/tag/v0.3.0
 [0.2.3]: https://github.com/tsanny/yomicchi/releases/tag/v0.2.3
 [0.2.2]: https://github.com/tsanny/yomicchi/releases/tag/v0.2.2
 [0.2.1]: https://github.com/tsanny/yomicchi/releases/tag/v0.2.1
