@@ -9,11 +9,11 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Added
 
 - Hold the scan key over a word in the popup to look it up in a second popup, as in Yomitan. It opens up to three more popups, each inside the last. To turn it off, uncheck **Scan Text in Popups** in the menu.
-- A word already in Anki shows ＋ beside ✓, so you can add it again, as Yomitan does by default. The Anki settings' **When a duplicate is found** sets this, as in Yomitan: **Prevent adding** shows ✓ only, and **Allow overwriting** shows ↻, which updates the note in Anki. Each field then has its own overwrite rule, such as fill only when empty (the default), append or replace.
+- A word already in Anki shows ＋ beside ✓, so you can add it again, as Yomitan does by default. The Anki settings' **When a duplicate is found** sets this, as in Yomitan: **Prevent adding** shows ✓ only, and **Allow overwriting** shows ↻, which updates the note in Anki. Each field then has its own overwrite rule, such as fill only when empty (the default), append or replace. ✓ and ↻ look only at notes of the note type you add with.
 
 ### Fixed
 
-- The Anki Settings and Dictionaries windows come to the front when picked in Mission Control. While one is open, Yomicchi shows a Dock icon.
+- The Anki Settings and Dictionaries windows come to the front when picked in Mission Control. While one is open, Yomicchi shows a Dock icon and its own menu bar, so **⌘C**, **⌘V**, **⌘Z** and **⌘W** work in the settings.
 - The popup and Anki cards show a dictionary with its own styles, such as Jitendex, as Yomitan does: the tags, example sentences and notes keep their colors and spacing. Import the dictionary again to get this. The Dictionaries window shows which dictionaries to import again.
 
 ## [0.2.3] - 2026-12-07
