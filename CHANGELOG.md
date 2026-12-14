@@ -4,6 +4,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Hold the scan key over a word in the popup to look it up in a second popup, as in Yomitan. It opens up to three more popups, each inside the last. To turn it off, uncheck **Scan Text in Popups** in the menu.
+
 ### Fixed
 
 - The popup and Anki cards show a dictionary with its own styles, such as Jitendex, as Yomitan does: the tags, example sentences and notes keep their colors and spacing. Import the dictionary again to get this. The Dictionaries window shows which dictionaries to import again.

@@ -34,9 +34,15 @@ private var lastKeyDown: TimeInterval {
 /// Runs one scan at a time. A point that arrives during a scan replaces the queued one.
 @MainActor
 final class Scanner {
+    /// The screen at a CG point, or a popup's page at a Cocoa point, whose result opens the popup's child.
+    private enum ScanTarget {
+        case screen(CGPoint)
+        case page(Popup, NSPoint)
+    }
+
     private enum ScanState {
         case idle
-        case running(next: CGPoint?)
+        case running(next: ScanTarget?)
     }
 
     private let popup: Popup
@@ -47,9 +53,9 @@ final class Scanner {
     private var anchor: CGPoint?
     private var askedForAccess = false
     private var wasHeld = false
-    /// System uptime when the modifier last went down, and when a scan last showed the popup.
+    /// System uptime when the modifier last went down, and the popup a scan last showed, with when.
     private var pressedAt: TimeInterval = 0
-    private var shownAt: TimeInterval = 0
+    private var shown: (popup: Popup, at: TimeInterval)?
     /// Bundle IDs of apps whose windows do not scan (browsers with Yomitan).
     var pausedApps: Set<String> = []
 
@@ -72,7 +78,9 @@ final class Scanner {
         let mouse = NSEvent.mouseLocation
         let p = cgPoint(fromCocoa: mouse)
         let pressed = NSEvent.pressedMouseButtons != 0
-        if pressed, !popup.contains(mouse) { popup.hide() }
+        // Over a popup, the scan reads its page for a child popup, unless that is off or the chain is full.
+        let over = popup.popup(at: mouse)
+        if pressed, over == nil { popup.hide() }
         let held = CGEventSource.flagsState(.combinedSessionState).intersection(modifierFlags) == ScanModifier.current.flag
         let justPressed = held && !wasHeld
         wasHeld = held
@@ -81,11 +89,12 @@ final class Scanner {
                 - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
         }
         // A key typed while the modifier is down means it was for typing (Shift for a capital), so drop this press's popup.
-        if held, shownAt > pressedAt, lastKeyDown > pressedAt {
-            popup.hide()
-            shownAt = 0
+        if held, let shown, shown.at > pressedAt, lastKeyDown > pressedAt {
+            shown.popup.hide()
+            self.shown = nil
         }
-        guard held, !pressed, !popup.contains(mouse), let anchor else {
+        let scannable = over.map { Popup.scanPopups && $0.canOpenChild } ?? true
+        guard held, !pressed, scannable, let anchor else {
             anchor = p
             return
         }
@@ -93,27 +102,31 @@ final class Scanner {
         let scanOnPress = justPressed && lastKeyDown < pressedAt - typingPause
         guard scanOnPress || hypot(p.x - anchor.x, p.y - anchor.y) >= 3 else { return }
         self.anchor = p
-        guard CGPreflightScreenCaptureAccess() else {
+        guard over != nil || CGPreflightScreenCaptureAccess() else {
             if !askedForAccess {
                 askedForAccess = true
                 CGRequestScreenCaptureAccess()
             }
             return
         }
+        let target = over.map { ScanTarget.page($0, mouse) } ?? .screen(p)
         switch state {
-        case .idle: run(p)
-        case .running: state = .running(next: p)
+        case .idle: run(target)
+        case .running: state = .running(next: target)
         }
     }
 
-    private func run(_ p: CGPoint) {
+    private func run(_ target: ScanTarget) {
         state = .running(next: nil)
-        Task { [pausedApps] in
-            let content = await content(at: p, pausedApps: pausedApps)
+        Task { [pausedApps, popup] in
+            let (content, destination): (PopupContent?, Popup?) = switch target {
+            case .screen(let p): (await content(at: p, pausedApps: pausedApps), popup)
+            case .page(let host, let p): (await host.scanPage(at: p), host.childForShowing())
+            }
             // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
-            if lastKeyDown <= pressedAt {
-                popup.show(content)
-                if content != nil { shownAt = ProcessInfo.processInfo.systemUptime }
+            if lastKeyDown <= pressedAt, let destination {
+                destination.show(content)
+                if content != nil { shown = (destination, ProcessInfo.processInfo.systemUptime) }
             }
             if case .running(let next?) = state { run(next) } else { state = .idle }
         }

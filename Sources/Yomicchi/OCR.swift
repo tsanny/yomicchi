@@ -39,6 +39,9 @@ func cgPoint(fromCocoa p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: primaryHeight
 /// A Cocoa window frame for a CG global rect.
 func cocoaRect(fromCG r: CGRect) -> CGRect { CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height) }
 
+/// A CG global rect for a Cocoa screen rect. The flip is its own inverse.
+func cgRect(fromCocoa r: CGRect) -> CGRect { cocoaRect(fromCG: r) }
+
 /// A character Vision gives no box for gets `.null`, so indices stay aligned with `text`.
 private func ocrLine(_ text: String, in r: CGRect, box: (Range<String.Index>) -> CGRect?) -> OCRLine {
     OCRLine(text: text, charRects: text.indices.map { i in

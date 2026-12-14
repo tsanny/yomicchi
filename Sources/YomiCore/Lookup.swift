@@ -55,7 +55,7 @@ private func addUniqueChains(_ chains: inout [[Int]], _ new: [[Int]]) {
     }
 }
 
-let scanLength = 16
+public let scanLength = 16
 let maxResults = 32
 
 extension Translator {

@@ -81,9 +81,15 @@ private final class PopupWebView: WKWebView {
     }
 }
 
-/// The lookup popup and the highlight over the matched text.
+/// The lookup popup and the highlight over the matched text. Holding the scan key over a popup's text opens a child
+/// popup, and so on down to `maxDepth`. A popup has at most one child, and hiding a popup hides its child.
 @MainActor
 final class Popup: NSObject, WKNavigationDelegate {
+    /// How many popups can open below the first one.
+    private static let maxDepth = 3
+    /// 0 for the popup that scans the screen.
+    private let depth: Int
+    private(set) var child: Popup?
     private let lookup: Lookup
     private let panel = PopupPanel(contentRect: NSRect(origin: .zero, size: popupSize),
                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -93,14 +99,21 @@ final class Popup: NSObject, WKNavigationDelegate {
     private var current: PopupContent?
     /// Bumped whenever the page changes, so a slow Anki reply for an older page is dropped.
     private var generation = 0
-    /// Keys of the notes being added (see Mining.noteKey). It outlives pages and hide(), so any page can show the spinner.
-    private var adding: Set<String> = []
-    /// Escape closes the popup, the same as a click outside it.
-    private lazy var escape = EscapeKey { [weak self] in self?.hide() }
+    /// Keys of the notes being added (see Mining.noteKey), for the whole chain. It outlives pages and hide(),
+    /// so any page of any popup shows the spinner and cannot add the same note again.
+    private static var adding: Set<String> = []
+    /// Escape closes the deepest popup. Only the first popup has it: the hotkey can be registered once.
+    private var escape: EscapeKey?
     /// The last clip, kept so 🔊 can replay it without a download.
     private var player: (key: String, player: AVAudioPlayer)?
     /// The word asked for last, so an older download does not play over it.
     private var wantedAudio = ""
+
+    /// "Scan Text in Popups" in the menu. On by default, as in Yomitan.
+    static var scanPopups: Bool {
+        get { UserDefaults.standard.object(forKey: "scanPopups") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "scanPopups") }
+    }
 
     /// "Play Audio Automatically" in the menu. Off by default, as in Yomitan.
     static var autoPlay: Bool {
@@ -108,12 +121,14 @@ final class Popup: NSObject, WKNavigationDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "autoPlayAudio") }
     }
 
-    init(lookup: Lookup) {
+    init(lookup: Lookup, depth: Int = 0) {
         self.lookup = lookup
+        self.depth = depth
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         web = PopupWebView(frame: NSRect(origin: .zero, size: popupSize), configuration: config)
         super.init()
+        if depth == 0 { escape = EscapeKey { [weak self] in self?.deepest.hide() } }
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
 
@@ -156,6 +171,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         } else {
             generation += 1
         }
+        child?.hide()
         current = content
         let anchor = cocoaRect(fromCG: content.anchor)
         highlight.setFrame(anchor.insetBy(dx: -2, dy: -2), display: true)
@@ -165,7 +181,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         panel.setFrame(popupFrame(below: anchor, in: screen.visibleFrame), display: false)
         load(content.page)
         panel.orderFrontRegardless()
-        escape.isActive = true
+        escape?.isActive = true
         if !samePage {
             fillAnkiButtons()
             if Popup.autoPlay { playAudio(entry: 0) }
@@ -189,13 +205,14 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// AnkiConnect's states, with a spinner on each entry whose note is still being added.
     private func withAdds(_ states: [AnkiButtonState]?, _ result: LookupResult, query: String, scan: ScanContext?,
                           settings: AnkiSettings) -> [AnkiButtonState]? {
-        guard !adding.isEmpty, let states else { return states }
+        guard !Popup.adding.isEmpty, let states else { return states }
         let keys = result.entries.map { Mining.noteKey($0, query: query, scan: scan, settings: settings) }
-        return markAdding(states, keys: keys, adding: adding)
+        return markAdding(states, keys: keys, adding: Popup.adding)
     }
 
     func hide() {
-        escape.isActive = false
+        child?.hide()
+        escape?.isActive = false
         player?.player.stop()
         panel.orderOut(nil)
         highlight.orderOut(nil)
@@ -204,7 +221,39 @@ final class Popup: NSObject, WKNavigationDelegate {
         generation += 1
     }
 
-    func contains(_ cocoaPoint: NSPoint) -> Bool { panel.isVisible && panel.frame.contains(cocoaPoint) }
+    /// The deepest shown popup of this chain that contains the point.
+    func popup(at cocoaPoint: NSPoint) -> Popup? {
+        if let hit = child?.popup(at: cocoaPoint) { return hit }
+        return panel.isVisible && panel.frame.contains(cocoaPoint) ? self : nil
+    }
+
+    private var deepest: Popup {
+        var p = self
+        while let c = p.child, c.panel.isVisible { p = c }
+        return p
+    }
+
+    var canOpenChild: Bool { depth < Popup.maxDepth }
+
+    /// The child popup to show a page scan in, made on first use. nil when the chain is full or this popup is hidden.
+    func childForShowing() -> Popup? {
+        guard canOpenChild, panel.isVisible else { return nil }
+        if child == nil { child = Popup(lookup: lookup, depth: depth + 1) }
+        return child
+    }
+
+    /// The lookup for the word under `p` (Cocoa) in this page, for the child popup. nil when no word is there.
+    func scanPage(at p: NSPoint) async -> PopupContent? {
+        let page = generation
+        guard panel.isVisible, !web.isLoading else { return nil }
+        let point = web.convert(panel.convertPoint(fromScreen: p), from: nil) // WKWebView is flipped: top-left origin, as in CSS
+        guard let hit = await readPageHit(web, at: point), let result = try? await lookup.lookup(hit.text), result.matchLength > 0,
+              page == generation else { return nil }
+        let match = hit.rects.prefix(result.matchLength).reduce(CGRect.null) { $0.union($1) }
+        let anchor = cgRect(fromCocoa: panel.convertToScreen(web.convert(match, to: nil)))
+        let scan = ScanContext(line: hit.line, index: hit.index, image: nil, documentTitle: current?.scan?.documentTitle ?? "")
+        return PopupContent(html: Renderer.html(result), anchor: anchor, result: result, query: hit.text, scan: scan)
+    }
 
     /// Skips identical pages, so moving within one word does not reload and flicker.
     private func load(_ html: String) {
@@ -251,6 +300,7 @@ final class Popup: NSObject, WKNavigationDelegate {
             }
             current = content
             generation += 1
+            child?.hide()
             load(content.html)
             if Popup.autoPlay { playAudio(entry: 0) }
         }
@@ -266,7 +316,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
         if action != "/view" {
             // A fast double click, or the same note on another entry or page, must not add twice.
-            guard startAdd(key, at: index, states: content.states, adding: &adding) else { return }
+            guard startAdd(key, at: index, states: content.states, adding: &Popup.adding) else { return }
             setAnkiState(.adding, key: key, settings: settings)
         }
         Task {
@@ -287,7 +337,7 @@ final class Popup: NSObject, WKNavigationDelegate {
                 if let state, page == generation { setAnkiState(state, entry: index) }
                 return
             }
-            adding.remove(key)
+            Popup.adding.remove(key)
             if let state { setAnkiState(state, key: key, settings: settings, showing: .adding) }
         }
     }

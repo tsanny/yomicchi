@@ -9,6 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 "$bin/yomi" selftest --db "$tmp/ci.db"
 "$bin/Yomicchi" --selftest
+"$bin/Yomicchi" --page-selftest
 
 # ＋ then ✓ on an image of 食べる, with a one-word dictionary in a home folder of its own.
 # The mock answers addNote and guiBrowse after 2 s, as a real Anki can.

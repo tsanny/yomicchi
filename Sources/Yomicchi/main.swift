@@ -189,6 +189,15 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+case "--page-selftest":
+    MainActor.assumeIsolated {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        Task {
+            await pageHitSelfTest()
+            exit(0)
+        }
+        NSApplication.shared.run()
+    }
 case "--check-update":
     // `--check-update [version]`: asks the real GitHub API. A version given here stands in for this build's.
     let current = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : Version.currentText

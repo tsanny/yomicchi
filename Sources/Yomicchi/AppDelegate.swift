@@ -63,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let autoPlay = menu.addItem(withTitle: "Play Audio Automatically", action: #selector(toggleAutoPlay), keyEquivalent: "")
         autoPlay.target = self
         autoPlay.state = Popup.autoPlay ? .on : .off
+        let scanPopups = menu.addItem(withTitle: "Scan Text in Popups", action: #selector(toggleScanPopups), keyEquivalent: "")
+        scanPopups.target = self
+        scanPopups.state = Popup.scanPopups ? .on : .off
         menu.addItem(withTitle: "Anki Settings…", action: #selector(openAnkiSettings), keyEquivalent: "").target = self
         if !granted {
             menu.addItem(withTitle: "Grant Screen Recording…", action: #selector(grantScreenRecording), keyEquivalent: "").target = self
@@ -81,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleAutoPlay() { Popup.autoPlay.toggle() }
+    @objc private func toggleScanPopups() { Popup.scanPopups.toggle() }
 
     @objc private func openAnkiSettings() { AnkiSettingsWindow.show() }
 
