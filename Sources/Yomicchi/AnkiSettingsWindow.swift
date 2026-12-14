@@ -204,17 +204,17 @@ enum AnkiSettingsWindow {
         window.styleMask = [.titled, .closable, .resizable]
         window.setContentSize(NSSize(width: 560, height: 720))
         window.isReleasedWhenClosed = false
+        window.center()
         model.connect()
         return window
     }
 
     /// A closed window is made again, so it shows anki.json as it is now and not stale edits.
     static func show() {
-        let window = self.window?.isVisible == true ? self.window! : make()
+        if let window, SettingsWindows.isOpen(window) { return SettingsWindows.show(window) }
+        let window = make()
         self.window = window
-        NSApp.activate()
-        window.center()
-        window.makeKeyAndOrderFront(nil)
+        SettingsWindows.show(window)
     }
 
     /// `--settings-snapshot`: draws the window offscreen after AnkiConnect answers, and writes a PNG.

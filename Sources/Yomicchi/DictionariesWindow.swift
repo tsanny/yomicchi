@@ -218,7 +218,6 @@ enum DictionariesWindow {
             self.model = model
             self.window = window
         }
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        if let window { SettingsWindows.show(window) }
     }
 }

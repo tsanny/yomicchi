@@ -11,6 +11,7 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 
 ### Fixed
 
+- The Anki Settings and Dictionaries windows come to the front when picked in Mission Control. While one is open, Yomicchi shows a Dock icon.
 - The popup and Anki cards show a dictionary with its own styles, such as Jitendex, as Yomitan does: the tags, example sentences and notes keep their colors and spacing. Import the dictionary again to get this. The Dictionaries window shows which dictionaries to import again.
 
 ## [0.2.3] - 2026-12-07

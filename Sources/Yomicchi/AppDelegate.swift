@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var store: DictionaryStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = mainMenu()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = menuBarIcon()
         item.menu = NSMenu()
@@ -102,4 +103,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         CGRequestScreenCaptureAccess()
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
+}
+
+/// Shown while a settings window makes Yomicchi a regular app: Quit, and the Edit and Window keys the settings fields need.
+func mainMenu() -> NSMenu {
+    func submenu(_ title: String, _ items: [(String, Selector, String)]) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = NSMenu(title: title)
+        for (name, action, key) in items { item.submenu?.addItem(withTitle: name, action: action, keyEquivalent: key) }
+        return item
+    }
+    let menu = NSMenu()
+    menu.addItem(submenu("Yomicchi", [("Quit Yomicchi", #selector(NSApplication.terminate(_:)), "q")]))
+    menu.addItem(submenu("Edit", [
+        ("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
+        ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
+        ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a"),
+    ]))
+    menu.addItem(submenu("Window", [
+        ("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+    ]))
+    return menu
 }
