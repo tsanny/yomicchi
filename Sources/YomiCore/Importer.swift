@@ -7,7 +7,7 @@ import Foundation
 let storeSchema = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
-CREATE TABLE IF NOT EXISTS dictionaries(id INTEGER PRIMARY KEY, title TEXT UNIQUE, revision TEXT, frequency_mode TEXT, term_count INTEGER, sort_order INTEGER);
+CREATE TABLE IF NOT EXISTS dictionaries(id INTEGER PRIMARY KEY, title TEXT UNIQUE, revision TEXT, frequency_mode TEXT, term_count INTEGER, sort_order INTEGER, styles TEXT);
 CREATE TABLE IF NOT EXISTS terms(id INTEGER PRIMARY KEY, dict INTEGER, term TEXT, reading TEXT, def_tags TEXT, rules TEXT, score INTEGER, glossary TEXT, sequence INTEGER, term_tags TEXT);
 CREATE INDEX IF NOT EXISTS terms_term ON terms(term);
 CREATE INDEX IF NOT EXISTS terms_reading ON terms(reading);
@@ -72,6 +72,8 @@ extension DictionaryStore {
         let format = integer(index["format"] ?? index["version"])
         guard format == 2 || format == 3 else { throw YomiError("\(title): unsupported dictionary format \(format.map(String.init) ?? "?")") }
         let frequencyMode = index["frequencyMode"] as? String
+        // Lossy like Yomitan: a stray bad byte must not read as "no styles".
+        let styles = (try? Data(contentsOf: dir.appendingPathComponent("styles.css"))).map { String(decoding: $0, as: UTF8.self) } ?? ""
 
         let files = try fm.contentsOfDirectory(atPath: dir.path)
         func banks(_ prefix: String) -> [URL] {
@@ -181,11 +183,12 @@ extension DictionaryStore {
                 progress(done / total)
             }
 
-            let update = try db.prepare("UPDATE dictionaries SET revision = ?, frequency_mode = ?, term_count = ? WHERE id = ?")
+            let update = try db.prepare("UPDATE dictionaries SET revision = ?, frequency_mode = ?, term_count = ?, styles = ? WHERE id = ?")
             update.bind(1, revision)
             update.bind(2, frequencyMode)
             update.bind(3, termCount)
-            update.bind(4, dict)
+            update.bind(4, styles)
+            update.bind(5, dict)
             try update.run()
             progress(1)
             return DictionaryInfo(title: title, revision: revision, termCount: Int(termCount))

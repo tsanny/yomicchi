@@ -8,6 +8,8 @@ public struct DictionaryInfo: Sendable, Equatable {
     public var title: String
     public var revision: String
     public var termCount: Int
+    /// Imported by a Yomicchi that did not keep styles.css. Importing it again gets its styles, if it has any.
+    public var importedWithoutStyles = false
 }
 
 /// A glossary entry from one dictionary for one headword.
@@ -19,6 +21,8 @@ public struct Definition: Sendable {
     public var glossaryJSON: String
     /// Part-of-speech tags that repeat the previous definition's from the same dictionary (Yomitan's `redundant`).
     public var redundantTags: Set<String> = []
+    /// The dictionary's styles.css, unchanged. Empty when it has none.
+    public var styles: String = ""
 }
 
 public struct Frequency: Sendable {
@@ -67,6 +71,7 @@ public final class DictionaryStore: @unchecked Sendable {
         db = try SQLiteDB(path: url.path)
         try db.exec(storeSchema)
         try migrateSortOrder(db)
+        try migrateStyles(db)
     }
 
     /// Runs `body` with the shared connection, one caller at a time.
@@ -79,10 +84,11 @@ public final class DictionaryStore: @unchecked Sendable {
     /// In the user's order, which lookups rank by.
     public func dictionaries() throws -> [DictionaryInfo] {
         try withDB { db in
-            let st = try db.prepare("SELECT title, revision, term_count FROM dictionaries ORDER BY sort_order, id")
+            let st = try db.prepare("SELECT title, revision, term_count, styles IS NULL AND term_count > 0 FROM dictionaries ORDER BY sort_order, id")
             var out: [DictionaryInfo] = []
             while try st.step() {
-                out.append(DictionaryInfo(title: st.text(0), revision: st.text(1), termCount: Int(st.int(2))))
+                out.append(DictionaryInfo(title: st.text(0), revision: st.text(1), termCount: Int(st.int(2)),
+                                          importedWithoutStyles: st.int(3) == 1))
             }
             return out
         }
@@ -92,6 +98,15 @@ public final class DictionaryStore: @unchecked Sendable {
     @discardableResult
     public func importDictionary(zip: URL, progress: (Double) -> Void = { _ in }) throws -> DictionaryInfo {
         try performImport(zip: zip, progress: progress)
+    }
+
+    /// Records that a dictionary has no styles, which ends `importedWithoutStyles`.
+    public func markHasNoStyles(title: String) throws {
+        try withDB { db in
+            let st = try db.prepare("UPDATE dictionaries SET styles = '' WHERE title = ? AND styles IS NULL")
+            st.bind(1, title)
+            try st.run()
+        }
     }
 
     /// Deletes a dictionary and all of its rows.

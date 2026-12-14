@@ -69,6 +69,10 @@ final class DictionariesModel: ObservableObject {
         run("Moving \(info.title)…") { store, _ in try store.moveDictionary(title: info.title, to: position) }
     }
 
+    func hideStylesHint(_ info: DictionaryInfo) {
+        run("Hiding the hint…") { store, _ in try store.markHasNoStyles(title: info.title) }
+    }
+
     func delete(_ info: DictionaryInfo) {
         let alert = NSAlert()
         alert.messageText = "Delete “\(info.title)”?"
@@ -135,6 +139,16 @@ struct DictionariesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(i + 1). \(info.title)")
                                 Text(contents(info)).font(.caption).foregroundStyle(.secondary)
+                                if info.importedWithoutStyles {
+                                    HStack(spacing: 6) {
+                                        Text("Import it again to show its own styles, if it has any.").foregroundStyle(.orange)
+                                        Button("Hide") { model.hideStylesHint(info) }
+                                            .buttonStyle(.link).disabled(busy)
+                                            .help("It has no styles. Stop showing this.")
+                                            .accessibilityLabel("Hide the styles hint for \(info.title)")
+                                    }
+                                    .font(.caption)
+                                }
                             }
                             Spacer()
                             Button { model.move(info, to: i - 1) } label: { Image(systemName: "chevron.up") }

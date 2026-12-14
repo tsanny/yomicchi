@@ -46,11 +46,12 @@ extension Renderer {
     @keyframes spin{to{transform:rotate(360deg)}}
     """
 
-    static func page(_ body: String) -> String {
+    /// `dictionaryCSS` comes after the popup's own CSS, so a dictionary's styles win, as in Yomitan.
+    static func page(_ body: String, dictionaryCSS: String = "") -> String {
         """
         <!doctype html><html lang="ja"><head><meta charset="utf-8">\
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">\
-        <style>\(css)</style></head><body>\(body)</body></html>
+        <style>\(css)</style>\(dictionaryCSS.isEmpty ? "" : "<style>\(dictionaryCSS)</style>")</head><body>\(body)</body></html>
         """
     }
 
@@ -72,12 +73,18 @@ extension Renderer {
 
     static func resultPage(_ result: LookupResult, anki: [AnkiButtonState]? = nil, noAudio: Set<Int> = []) -> String {
         if result.entries.isEmpty { return page("<div class=\"msg\">No results</div>") }
+        // Each dictionary's styles.css, scoped to its definitions like Yomitan's popup.
+        var seen: Set<String> = [], styles: [String] = []
+        for d in result.entries.flatMap(\.definitions) where !d.styles.isEmpty && seen.insert(d.dictionary).inserted {
+            styles.append(DictionaryCSS.scoped(d.styles, scope: DictionaryCSS.scope(d.dictionary)))
+        }
+        let dictionaryCSS = styles.joined(separator: "\n")
         return page(result.entries.enumerated().map { i, e in
             let audio = noAudio.contains(i)
                 ? "<span class=\"audio-btn none\" title=\"No audio found\">🔇</span>"
                 : "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=\(i)\" title=\"Play audio\">🔊</a>"
             return entryHTML(e, audio: audio, button: anki.map { i < $0.count ? ankiButton($0[i], entry: i) : "" })
-        }.joined())
+        }.joined(), dictionaryCSS: dictionaryCSS)
     }
 
     static func buttonHTML(_ state: AnkiButtonState, entry: Int) -> String {
@@ -105,7 +112,7 @@ extension Renderer {
         }
         out += "<ol class=\"defs\(e.definitions.count == 1 ? " single" : "")\">"
         for d in e.definitions {
-            out += "<li><div class=\"meta\"><span class=\"dict\">\(escape(d.dictionary))</span>"
+            out += "<li data-dictionary=\"\(escape(d.dictionary))\"><div class=\"meta\"><span class=\"dict\">\(escape(d.dictionary))</span>"
             out += d.tags.map { "<span class=\"tag\">\(escape($0))</span>" }.joined()
             out += "</div>" + glossaryHTML(d.glossaryJSON) + "</li>"
         }
@@ -261,7 +268,10 @@ extension Renderer {
         let nameCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
         return data.sorted { $0.key < $1.key }.reduce(into: "") { out, pair in
             guard let value = pair.value as? String, !pair.key.isEmpty,
-                  pair.key.unicodeScalars.allSatisfy(nameCharacters.contains) else { return }
+                  pair.key.unicodeScalars.allSatisfy(nameCharacters.contains),
+                  // The DOM refuses a dataset name with "-" before a lowercase letter, and Yomitan skips it.
+                  pair.key.range(of: "-[a-z]", options: .regularExpression) == nil
+            else { return }
             out += " data-sc-\(kebab(pair.key))=\"\(escape(value))\""
         }
     }
@@ -349,7 +359,7 @@ extension SelfTest {
            {"tag":"script","content":"alert(1)"},
            {"tag":"span","style":{"color":"red","background":"url(http://x/y.png)","fontSize":"1em;position:fixed",
              "borderColor":"u\\72l(x)","listStyleType":"'➡️ '","marginTop":0.5},
-            "data":{"content":"glossary","bad key\"":"x"},"content":"ok"},
+            "data":{"content":"glossary","bad key\"":"x","sentence-key":"x"},"content":"ok"},
            {"tag":"a","href":"javascript:alert(1)","content":"js"},
            {"tag":"a","href":"?query=食べる&wildcards=off","content":"internal"},
            {"tag":"img","path":"x.png","alt":"<alt>"},
@@ -360,7 +370,7 @@ extension SelfTest {
                               definitions: [Definition(dictionary: "D", tags: ["t"], glossaryJSON: glossary)], frequencies: [])
         let html = Renderer.html(LookupResult(entries: [entry], matchLength: 1))
         let lower = html.lowercased()
-        var failures = ["<script", "<img", "javascript:", "url(", "position:fixed", "onclick", "bad key", "\\72", "<b>"]
+        var failures = ["<script", "<img", "javascript:", "url(", "position:fixed", "onclick", "bad key", "\\72", "<b>", "sentence-key"]
             .filter { lower.contains($0) }.map { "let through \($0)" }
         failures += [
             "href=\"yomicchi://lookup?q=%E9%A3%9F%E3%81%B9%E3%82%8B\"",
@@ -372,6 +382,12 @@ extension SelfTest {
                      "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=1\""]
             .filter { !muted.contains($0) }.map { "missing \($0)" }
         if muted.contains("yomicchi://audio?entry=0") { failures.append("no-audio entry still links to audio") }
+        var styled = entry
+        styled.definitions[0].styles = #"b{content:"</style>"}"#
+        let page = Renderer.html(LookupResult(entries: [styled, styled], matchLength: 1))
+        failures += ["<li data-dictionary=\"D\">", #"<style>[data-dictionary="D"] b {content:"\3c /style>"}</style>"#]
+            .filter { !page.contains($0) }.map { "missing \($0)" }
+        if page.components(separatedBy: "[data-dictionary=").count != 2 { failures.append("dictionary styles not added once") }
         // The popup swaps one button by its id, so every state needs it and the page must hold the same markup.
         let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]), .error("e")]
         let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)

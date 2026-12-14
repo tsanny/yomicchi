@@ -29,6 +29,13 @@ func migrateSortOrder(_ db: SQLiteDB) throws {
     }
 }
 
+/// Databases from before styles get the column. `styles` is the dictionary's styles.css, '' when it has none,
+/// and NULL when it was imported before Yomicchi kept styles.
+func migrateStyles(_ db: SQLiteDB) throws {
+    if try db.prepare("SELECT 1 FROM pragma_table_info('dictionaries') WHERE name = 'styles'").step() { return }
+    try db.exec("ALTER TABLE dictionaries ADD COLUMN styles TEXT")
+}
+
 extension DictionaryStore {
     func performDelete(title: String) throws {
         // A separate connection, so lookups on the shared one keep reading the old snapshot meanwhile.
@@ -117,6 +124,7 @@ extension SelfTest {
                     "tag_bank_1.json": [["n", "partOfSpeech", 0, "noun", 0]],
                 ]
                 for (name, value) in files { try JSONSerialization.data(withJSONObject: value).write(to: src.appendingPathComponent(name)) }
+                if title == "A" { try Data("b{x:y}".utf8).write(to: src.appendingPathComponent("styles.css")) }
                 let out = dir.appendingPathComponent("\(title).zip")
                 let ditto = try Process.run(URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-c", "-k", src.path, out.path])
                 ditto.waitUntilExit()
@@ -134,6 +142,7 @@ extension SelfTest {
             let a = try zip("A"), b = try zip("B"), c = try zip("C")
             for z in [a, b, c] { try store.importDictionary(zip: z) }
             check("import order", try state(), "A,B,C | ねこ,A,B,C | A,B,C | A,B,C")
+            check("styles from the zip", try translator.lookup("猫").entries[0].definitions.map(\.styles).joined(separator: ","), "b{x:y},,")
             try store.moveDictionary(title: "C", to: 0)
             check("move first", try state(), "C,A,B | ねこ,C,A,B | C,A,B | C,A,B")
             try store.moveDictionary(title: "C", to: 99)
@@ -156,11 +165,15 @@ extension SelfTest {
             let old = dir.appendingPathComponent("old.sqlite")
             try SQLiteDB(path: old.path).exec("""
                 CREATE TABLE dictionaries(id INTEGER PRIMARY KEY, title TEXT UNIQUE, revision TEXT, frequency_mode TEXT, term_count INTEGER);
-                INSERT INTO dictionaries(title) VALUES ('Y'), ('X');
+                INSERT INTO dictionaries(title, term_count) VALUES ('Y', 5), ('X', 0);
                 """)
             let migrated = try DictionaryStore(url: old)
             try migrated.importDictionary(zip: a)
             check("migration", try migrated.dictionaries().map(\.title).joined(separator: ","), "Y,X,A")
+            // Only Y needs importing again: X has no terms, and A was imported with this build.
+            check("imported without styles", try migrated.dictionaries().filter(\.importedWithoutStyles).map(\.title).joined(separator: ","), "Y")
+            try migrated.markHasNoStyles(title: "Y")
+            check("hint hidden", try migrated.dictionaries().filter(\.importedWithoutStyles).map(\.title).joined(separator: ","), "")
         } catch {
             failures.append("dictionary store: \(error)")
         }

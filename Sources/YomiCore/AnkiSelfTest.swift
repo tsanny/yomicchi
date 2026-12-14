@@ -76,6 +76,13 @@ extension SelfTest {
         check("unknown marker", render("x{nope}y"), "xy")
         check("single glossary", render("{single-glossary-d}"),
               "<div style=\"text-align: left;\" class=\"yomitan-glossary\"><ol><li data-dictionary=\"D\"><i>(n, D)</i> thanks</li></ol></div>")
+        var styled = context
+        styled.entry.definitions[0].styles = "b{x:y}"
+        check("glossary styles", AnkiMarkers.render("{glossary}", styled),
+              "<div style=\"text-align: left;\" class=\"yomitan-glossary\"><ol><li data-dictionary=\"D\"><i>(n, D)</i> thanks</li>"
+              + "<style>.yomitan-glossary [data-dictionary=\"D\"] b {x:y}</style></ol></div>")
+        check("glossary-first styles", AnkiMarkers.render("{glossary-first}", styled),
+              "<div style=\"text-align: left;\" class=\"yomitan-glossary\"><i>(n, D)</i> thanks<style>.yomitan-glossary b {x:y}</style></div>")
         check("unsupported", AnkiMarkers.unsupportedMarkers(in: "{expression}{pitch-accent-positions}{single-glossary-jmdict-english}{single-glossary-x}",
                                                             dictionaries: ["JMdict (English)"]).joined(separator: ","),
               "pitch-accent-positions,single-glossary-x")

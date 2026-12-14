@@ -116,6 +116,11 @@ func selftest(casesPath: String, dbURL: URL) throws {
     for f in rendererFailures { print("  FAIL \(f)") }
     ok = ok && rendererFailures.isEmpty
 
+    let cssFailures = SelfTest.dictionaryCSS()
+    print("dictionary styles: \(cssFailures.isEmpty ? "ok" : "FAIL")")
+    for f in cssFailures { print("  FAIL \(f)") }
+    ok = ok && cssFailures.isEmpty
+
     let storeFailures = SelfTest.dictionaryStore()
     print("dictionary order and delete: \(storeFailures.isEmpty ? "ok" : "FAIL")")
     for f in storeFailures { print("  FAIL \(f)") }

@@ -159,7 +159,8 @@ extension Translator {
                 definitions: g.rows.map { row in
                     Definition(dictionary: dictionaries[row.dict]?.title ?? "",
                                tags: sortedTags(row.defTags.split(separator: " ").map { (row.dict, String($0)) }, tagMeta),
-                               glossaryJSON: row.glossary, redundantTags: redundant[row.id] ?? [])
+                               glossaryJSON: row.glossary, redundantTags: redundant[row.id] ?? [],
+                               styles: dictionaries[row.dict]?.styles ?? "")
                 },
                 frequencies: frequencies[g.term, default: []].filter { $0.reading == nil || $0.reading == g.reading }.map(\.frequency),
                 termTags: sortedTags(g.unsortedRows.flatMap { row in row.termTags.split(separator: " ").map { (row.dict, String($0)) } }, tagMeta))
@@ -245,14 +246,15 @@ struct DictionaryRow {
     let frequencyMode: String?
     /// Position in the user's order, as Yomitan's dictionaryIndex.
     let index: Int
+    let styles: String
 }
 
 func fetchDictionaries(_ db: SQLiteDB) throws -> [Int64: DictionaryRow] {
-    let st = try db.prepare("SELECT id, title, frequency_mode FROM dictionaries ORDER BY sort_order, id")
+    let st = try db.prepare("SELECT id, title, frequency_mode, styles FROM dictionaries ORDER BY sort_order, id")
     var out: [Int64: DictionaryRow] = [:]
     while try st.step() {
         let mode = st.text(2)
-        out[st.int(0)] = DictionaryRow(title: st.text(1), frequencyMode: mode.isEmpty ? nil : mode, index: out.count)
+        out[st.int(0)] = DictionaryRow(title: st.text(1), frequencyMode: mode.isEmpty ? nil : mode, index: out.count, styles: st.text(3))
     }
     return out
 }

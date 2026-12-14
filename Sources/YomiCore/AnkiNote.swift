@@ -233,13 +233,17 @@ public enum AnkiMarkers {
             previousDictionary = d.dictionary
             return out
         }
+        func style(_ d: Definition, scope: String) -> String {
+            d.styles.isEmpty ? "" : "<style>" + DictionaryCSS.scoped(d.styles, scope: scope) + "</style>"
+        }
         var out = "<div style=\"text-align: left;\" class=\"yomitan-glossary\">"
         if firstOnly {
-            out += c.entry.definitions.first.map(single) ?? ""
+            if let d = c.entry.definitions.first { out += single(d) + style(d, scope: ".yomitan-glossary") }
         } else {
             out += "<ol>"
             for d in c.entry.definitions where dictionary == nil || kebab(d.dictionary) == dictionary {
                 out += "<li data-dictionary=\"\(hbs(d.dictionary))\">" + single(d) + "</li>"
+                    + style(d, scope: ".yomitan-glossary " + DictionaryCSS.scope(d.dictionary))
             }
             out += "</ol>"
         }
