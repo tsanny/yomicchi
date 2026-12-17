@@ -66,12 +66,11 @@ private func runOCRCommand(_ args: [String]) async {
         }
         let p = CGPoint(x: x, y: y)
         var captured: CGImage?
-        let hit = try await scan(at: p, within: bounds, capture: { _, region in
-            captured = image.cropping(to: region)
-            return captured!
-        }) { attempt, image, region in
+        let hit = try await scan(at: p, within: bounds,
+                                 capture: { image.cropping(to: $0)! }) { attempt, image, region in
+            captured = image
             let start = ContinuousClock.now
-            let lines = try await attempt.recognize(image, region, within: bounds)
+            let lines = try await attempt.recognize(image, region, at: p, within: bounds)
             let found = hitTest(lines, at: p) != nil
             let detail = "\(lines.count) lines, \(found ? "hit" : "no hit"), \(ContinuousClock.now - start)"
             print("attempt \(attempt.rawValue) region \(fmt(region)): \(detail)")
@@ -196,6 +195,7 @@ private func selfTestDeveloperMode() {
                  == CGRect(x: -850, y: 250, width: 800, height: 100))
     precondition(ScanAttempt.vertical.region(at: p, within: screen)
                  == CGRect(x: -720, y: 150, width: 240, height: 700))
+    precondition(ScanAttempt.captureArea(at: p, within: screen) == CGRect(x: -850, y: 150, width: 800, height: 700))
     let sizes = CropSizes(horizontal: CGSize(width: 400, height: 80), vertical: CGSize(width: 120, height: 350))
     let edge = CGPoint(x: -100, y: 20)
     precondition(ScanAttempt.horizontal.region(at: edge, within: screen, sizes: sizes)

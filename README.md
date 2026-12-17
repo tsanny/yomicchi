@@ -106,10 +106,11 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 ### Inspect a scan
 
 Open **About Yomicchi** from the menu bar and turn on **Developer Mode**. Hold the scan key over text to see the
-area Yomicchi reads. The outline stops at the edge of the display. If the horizontal scan finds no text, Yomicchi
-tries a vertical scan and the outline turns teal. When the scan ends, the outline shows its timings, a green box for
-each character that the OCR read, and a pink box for the character under the pointer. A second line shows the CPU and
-GPU that Yomicchi used during that scan, and its memory at the end.
+area Yomicchi captures. The outline stops at the edge of the display. Yomicchi first reads a strip of that area for
+horizontal text. If the strip has no text, it reads the column under the pointer and the outline turns teal. When the
+scan ends, the outline shows its timings, a green box for each character that the OCR read, and a pink box for the
+character under the pointer. A second line shows the CPU and GPU that Yomicchi used during that scan, and its memory
+at the end.
 
 A character without a green box at the end of the area is one that the edge may cut. The OCR misreads those, so
 Yomicchi leaves them out of the lookup and the Anki sentence. The edge of the display cuts nothing.
@@ -121,8 +122,8 @@ that the OCR read. Keep the window open to watch them while you scan another app
 Neural Engine memory, and GPU. GPU shows a dash until Yomicchi uses the GPU, or if macOS does not report it. These
 values update only while the window is open and **Developer Mode** is on.
 
-In **About Yomicchi**, adjust the width and height of each area in screen points. Turn off **Developer Mode** to
-hide the outline and use the default sizes again.
+In **About Yomicchi**, adjust the width and height of the horizontal and vertical areas in screen points. The outline
+covers both. Turn off **Developer Mode** to hide the outline and use the default sizes again.
 
 ## How it works and why it needs Screen Recording
 
@@ -135,8 +136,9 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
   Yomicchi scans once when you press the key, unless you typed in the last second.
   It scans again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing.
   When the key is up, Yomicchi captures nothing unless you click the camera button.
-- **What it captures.** By default, Yomicchi takes an 800 × 100 point strip around the pointer. If the strip has
-  no text, it takes a 240 × 700 point column for vertical text. You can [change these sizes](#inspect-a-scan) in
+- **What it captures.** By default, Yomicchi takes one 800 × 700 point image around the pointer for each scan. In it,
+  Yomicchi reads an 800 × 100 point strip for horizontal text. If the strip has no text, it reads a 240 × 700 point
+  column for vertical text. It does not read the rest of the image. You can [change these sizes](#inspect-a-scan) in
   Developer Mode. Each capture uses ScreenCaptureKit's `SCScreenshotManager.captureImage` for a single still image.
   It leaves out the pointer and Yomicchi's own windows.
 - **Scan images.** Apple's Vision framework reads the text on your Mac.
@@ -195,7 +197,7 @@ When you add a word, Yomicchi uses the following data from the scan.
 
 - **Sentence.** The OCR line, cut at 。, ！, and ？ around the word. Yomicchi reads one line at a time, so a sentence that continues on the next line stops at the end of the line.
   A long line stops at the edge of the [area that Yomicchi reads](#inspect-a-scan).
-- **Screenshot.** The screen area that Yomicchi read.
+- **Screenshot.** The strip or column that Yomicchi read, not the whole image that it captured.
 - **Document title.** The title of the window under the pointer.
 - **Audio.** The same audio that **🔊** plays. Yomicchi tries the sources in **Audio** in order and takes the first audio it finds. A source is `jpod101`, `language-pod-101`, `jisho`, or a custom JSON URL, for example `http://localhost:8770/?term={term}&reading={reading}`. With no sources, it uses JapanesePod101. When **Also try JapanesePod101, LanguagePod101 and Jisho** is on, Yomicchi then tries those of the three that are not in your list, in that order. This is Yomitan's **Enable Default Audio Sources**, and it is on by default.
 
@@ -265,7 +267,7 @@ Yomicchi uses no language model and no AI service. Apple's Vision framework read
 
 - The OCR reads Japanese only.
 - Large manga text can exceed the default capture areas. You can [resize them in Developer Mode](#inspect-a-scan).
-- Vertical text uses a slower recognizer. Yomicchi tries it only when the horizontal pass finds no text in the strip.
+- Vertical text takes longer. Yomicchi tries it only when the horizontal pass finds no text in the strip.
 - The popup has a fixed size of 420 × 300 points.
 - Links in the popup that are not word lookups do not open.
 - After you click **＋** or **✓**, the popup page reloads and goes back to the top.
