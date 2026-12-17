@@ -7,7 +7,7 @@ private func parseGlossary(_ json: String) -> [Any] {
 // HTML port of ext/js/display/structured-content-generator.js. Dictionary content is untrusted: tags and
 // style properties are whitelisted, every text node and attribute is escaped, and the CSP blocks all loads.
 extension Renderer {
-    private static let css = """
+    fileprivate static let css = """
     :root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#fff;--line:rgba(0,0,0,.1);--chip:rgba(0,0,0,.06);--accent:#0a64d6;--accent-bg:rgba(10,100,214,.1)}
     @media (prefers-color-scheme:dark){:root{--fg:#f2f2f7;--muted:#98989d;--bg:#1c1c1e;--line:rgba(255,255,255,.12);--chip:rgba(255,255,255,.1);--accent:#64a8ff;--accent-bg:rgba(100,168,255,.16)}}
     html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
@@ -41,11 +41,22 @@ extension Renderer {
     .anki-btn{right:26px}
     .audio-btn.none{cursor:default}
     .anki-btn.added{color:#1f9d55}
-    .anki-btn.again{right:52px}
-    .head:has(.again){padding-right:78px}
+    .anki-btn.again,.anki-btn.camera{right:52px}
+    .head:has(.camera){padding-right:78px}
+    .head:has(.again){padding-right:104px}
+    .head:has(.again) .camera{right:78px}
     .anki-btn.error{color:#d93025;cursor:default}
     .anki-btn.busy::before{content:"";position:absolute;left:6px;top:6px;box-sizing:border-box;width:10px;height:10px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
+    .camera svg{display:block;width:14px;height:14px;margin:4px}
+    .camera svg{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
+    .anki-btn.saved{color:#1f9d55}
+    .anki-btn.failed{color:#d93025}
+    .toast{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);pointer-events:none}
+    .toast{box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:5px 12px;border-radius:8px}
+    .toast{background:#1f7a45;color:#fff;font-size:12px;animation:toast 3s forwards}
+    .toast.failed{background:#b3261e;animation-duration:10s}
+    @keyframes toast{0%{opacity:0}6%,90%{opacity:1}to{opacity:0;visibility:hidden}}
     """
 
     /// `dictionaryCSS` comes after the popup's own CSS, so a dictionary's styles win, as in Yomitan.
@@ -89,6 +100,11 @@ extension Renderer {
         }.joined(), dictionaryCSS: dictionaryCSS)
     }
 
+    private static let cameraIcon = """
+    <svg viewBox="0 0 14 14" aria-hidden="true">\
+    <path d="M1.5 4.5h2.3l1-1.7h4.4l1 1.7h2.3v7h-11z"/><circle cx="7" cy="7.8" r="2"/></svg>
+    """
+
     /// The popup swaps the whole span by its id when the state changes.
     static func buttonHTML(_ state: AnkiButtonState, entry: Int) -> String {
         func link(_ path: String, _ symbol: String, _ classes: String, _ title: String) -> String {
@@ -101,11 +117,28 @@ extension Renderer {
             case .overwrite: link("write", "↻", "anki-btn again", "Update the note in Anki")
             }
         }
+        func camera(_ state: ScreenshotState) -> String {
+            func button(_ classes: String, _ title: String) -> String {
+                link("screenshot", cameraIcon, "anki-btn camera" + classes, escape(title))
+            }
+            func toast(_ classes: String, _ text: String) -> String {
+                "<span class=\"toast\(classes)\" role=\"status\">\(escape(text))</span>"
+            }
+            switch state {
+            case .ready: return button("", "Add a screenshot to this note")
+            case .saving: return "<span class=\"anki-btn camera busy\" title=\"Saving the screenshot…\"></span>"
+            case .saved(let fields):
+                let text = "Screenshot saved to \(fields)"
+                return button(" saved", text + ". Click to add another.") + toast("", text)
+            case .failed(let message): return button(" failed", message) + toast(" failed", message)
+            }
+        }
         let button = switch state {
         case .add: link("write", "＋", "anki-btn", "Add to Anki")
         case .adding: "<span class=\"anki-btn busy\" title=\"Saving to Anki…\"></span>"
-        case .added(_, let duplicate):
-            beside(duplicate) + link("view", "✓", "anki-btn added", "In Anki. Click to show it in the browser.")
+        case .added(_, let duplicate, let screenshot):
+            camera(screenshot) + beside(duplicate)
+                + link("view", "✓", "anki-btn added", "In Anki. Click to show it in the browser.")
         case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
         }
         return "<span id=\"anki-\(entry)\">\(button)</span>"
@@ -383,7 +416,8 @@ extension SelfTest {
         let entry = TermEntry(term: "<b>", reading: "x", matchedText: "x", inflections: [["-た"]],
                               definitions: [Definition(dictionary: "D", tags: ["t"], glossaryJSON: glossary)], frequencies: [])
         let html = Renderer.html(LookupResult(entries: [entry], matchLength: 1))
-        let lower = html.lowercased()
+        // The popup's own CSS is constant. Everything else in the page may come from the dictionary.
+        let lower = html.replacingOccurrences(of: Renderer.css, with: "").lowercased()
         var failures = ["<script", "<img", "javascript:", "url(", "position:fixed", "onclick", "bad key", "\\72", "<b>", "sentence-key"]
             .filter { lower.contains($0) }.map { "let through \($0)" }
         failures += [
@@ -403,13 +437,28 @@ extension SelfTest {
             .filter { !page.contains($0) }.map { "missing \($0)" }
         if page.components(separatedBy: "[data-dictionary=").count != 2 { failures.append("dictionary styles not added once") }
         // The popup swaps one button by its id, so every state needs it and the page must hold the same markup.
-        let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]), .added(noteIDs: [1], duplicate: .new), .added(noteIDs: [1], duplicate: .overwrite), .error("e")]
+        let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]),
+                                         .added(noteIDs: [1], duplicate: .new),
+                                         .added(noteIDs: [1], duplicate: .overwrite), .error("e"),
+                                         .added(noteIDs: [1], screenshot: .saving),
+                                         .added(noteIDs: [1], screenshot: .saved(fields: "Picture")),
+                                         .added(noteIDs: [1], screenshot: .failed("<closed>"))]
         let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)
         for (i, state) in states.enumerated() {
             let button = Renderer.ankiButton(state, entry: i)
+            let canCapture = switch state {
+            case .added(_, _, .saving): false
+            case .added: true
+            default: false
+            }
+            if button.contains("yomicchi://anki/screenshot?entry=\(i)") != canCapture {
+                failures.append("wrong screenshot action for \(state)")
+            }
             if !button.contains("id=\"anki-\(i)\"") { failures.append("no id=\"anki-\(i)\" in \(button)") }
             if !buttons.contains(button) { failures.append("page lacks \(button)") }
         }
+        failures += ["role=\"status\">Screenshot saved to Picture<", "role=\"status\">&lt;closed&gt;<"]
+            .filter { !buttons.contains($0) }.map { "missing \($0)" }
         let again = Renderer.ankiButton(.added(noteIDs: [], duplicate: .new), entry: 3)
         if !Renderer.ankiButton(.added(noteIDs: [], duplicate: .overwrite), entry: 4).contains("href=\"yomicchi://anki/write?entry=4\" title=\"Update the note in Anki\">↻<") {
             failures.append("a duplicate to overwrite lacks ↻")

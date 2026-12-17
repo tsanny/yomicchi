@@ -77,6 +77,22 @@ extension SelfTest {
         check("furigana-plain", render("{furigana-plain}"), "有[あ]り 難[がと]う")
         check("cloze", render("{cloze-prefix}<b>{cloze-body}</b>{cloze-suffix}"), "どうも<b>有り難う</b>。")
         check("media", render("{screenshot}{audio}"), "<img src=\"s.png\" />[sound:a.mp3]")
+        var settings = AnkiSettings()
+        settings.fields = [.init(name: "Word", template: "{expression}"),
+                           .init(name: "Picture", template: "{sentence}{screenshot}")]
+        let original = "edited<img src=\"old.png\" />"
+        let note = AnkiNoteInfo(id: 1, fields: ["Word": "猫", "Picture": original])
+        let update = try? note.appendingScreenshot(to: settings.screenshotFields) { "one&two.png" }
+        if update != ["Picture": original + "<img src=\"one&amp;two.png\" />"] {
+            failures.append("screenshot changed existing content, updated the wrong fields or lost the image")
+        }
+        for names: Set<String> in [[], ["Deleted"]] {
+            let result = try? note.appendingScreenshot(to: names) {
+                failures.append("stored media without a matching screenshot field")
+                return "orphan.png"
+            }
+            if result != nil { failures.append("accepted a missing screenshot field") }
+        }
         check("title escaped like handlebars", render("{document-title}"), "a&#x3D;b")
         check("harmonic rank, first value per dictionary", render("{frequency-harmonic-rank}"), "60")
         check("harmonic occurrence of rank-only", render("{frequency-harmonic-occurrence}"), "0")

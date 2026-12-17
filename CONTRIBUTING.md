@@ -120,7 +120,9 @@ tools/mock-ankiconnect.py 8766 --log /tmp/mock.jsonl &
 
 - `anki-defaults` reads the note type's fields from AnkiConnect and prints an `anki.json` with the default mapping.
 - `--anki-states` only prints the button states for the top entries.
-- `--anki-add` adds the top entry in the same way as the **＋** button, with the image crop as the screenshot. Add `--anki-view` to also do what **✓** does. Add `--popup-html <file>` to write the popup page after the add.
+- `--anki-add` adds the top entry in the same way as the **＋** button, with the image crop as the screenshot. Add `--anki-view` to also do what **✓** does.
+  Add `--anki-screenshot` to add the image file to the note as the camera button does.
+  Add `--popup-html <file>` to write the popup page after the add.
 - `--settings-snapshot` draws the Anki settings window to a PNG file.
 - `yomi audio --store` stores the word's audio in Anki, as a note with `{audio}` does.
 - `--anki-settings <file>` makes the app use that file instead of `~/Library/Application Support/Yomicchi/anki.json`.

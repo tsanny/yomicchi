@@ -61,6 +61,22 @@ front = note["fields"]["Front"]
 assert note["id"] == int(sys.argv[2]), f"updated note {note['id']}, not the first one {sys.argv[2]}"
 assert front and front[:len(front) // 2] * 2 == front, f"Front {front!r} is not the old value followed by the new one"
 PY
+# The camera adds its image to the {screenshot} field only.
+python3 - "$tmp/prevent.json" "$tmp/screenshot.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+next(f for f in s["fields"] if f["name"] == "Back")["template"] = "{screenshot}"
+json.dump(s, open(sys.argv[2], "w"))
+PY
+CFFIXED_USER_HOME="$tmp/home" "$bin/Yomicchi" --ocr "$root/Tests/taberu.png" 52 60 --lookup --anki-add \
+    --anki-screenshot --anki-settings "$tmp/screenshot.json" | tee "$tmp/screenshot.txt"
+grep -q '^anki: added a screenshot' "$tmp/screenshot.txt"
+python3 - "$tmp/mock.jsonl" <<'PY'
+import json, sys
+log = [json.loads(line) for line in open(sys.argv[1])]
+fields = [e for e in log if e.get("action") == "updateNoteFields"][-1]["params"]["note"]["fields"]
+assert list(fields) == ["Back"] and '<img src="yomicchi_screenshot_' in fields["Back"], fields
+PY
 # The answers came from this mock, not from another server on the port.
 grep -q '"action": "guiBrowse"' "$tmp/mock.jsonl"
 

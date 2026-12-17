@@ -160,8 +160,17 @@ public enum AnkiButtonState: Sendable, Equatable {
     /// A write to Anki is running. The button shows a spinner and takes no clicks.
     case adding
     /// `duplicate` sets the button beside ✓: none for prevent, ＋ for new, ↻ for overwrite.
-    case added(noteIDs: [Int], duplicate: DuplicateBehavior = .prevent)
+    case added(noteIDs: [Int], duplicate: DuplicateBehavior = .prevent, screenshot: ScreenshotState = .ready)
     case error(String)
+}
+
+/// The camera button of a note in Anki.
+public enum ScreenshotState: Sendable, Equatable {
+    case ready
+    case saving
+    /// `fields` names the note fields that got the image.
+    case saved(fields: String)
+    case failed(String)
 }
 
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.

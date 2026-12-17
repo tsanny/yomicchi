@@ -48,7 +48,7 @@ func startWrite(_ key: String, at index: Int, states: [AnkiButtonState]?, adding
     let write: DuplicateBehavior
     switch states[index] {
     case .add: write = .prevent
-    case .added(_, let duplicate) where duplicate != .prevent: write = duplicate
+    case .added(_, let duplicate, _) where duplicate != .prevent: write = duplicate
     default: return nil
     }
     return adding.insert(key).inserted ? write : nil
@@ -97,6 +97,10 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// 0 for the popup that scans the screen.
     private let depth: Int
     private(set) var child: Popup?
+    private weak var root: Popup?
+    private(set) var takingScreenshot = false
+    /// What the user chose in the camera menu.
+    private var picked: Screenshot?
     private let lookup: Lookup
     private let panel = PopupPanel(contentRect: NSRect(origin: .zero, size: popupSize),
                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -245,7 +249,10 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// The child popup to show a page scan in, made on first use. nil when the chain is full or this popup is hidden.
     func childForShowing() -> Popup? {
         guard canOpenChild, panel.isVisible else { return nil }
-        if child == nil { child = Popup(lookup: lookup, depth: depth + 1) }
+        if child == nil {
+            child = Popup(lookup: lookup, depth: depth + 1)
+            child?.root = root ?? self
+        }
         return child
     }
 
@@ -285,6 +292,7 @@ final class Popup: NSObject, WKNavigationDelegate {
             switch url.path {
             case "/view": viewNotes(entry: entry)
             case "/write": write(entry: entry)
+            case "/screenshot" where action.navigationType == .linkActivated: screenshot(entry: entry)
             default: break
             }
         case "audio":
@@ -337,6 +345,94 @@ final class Popup: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// While the user picks and takes a screenshot, scans stop and Escape goes to macOS.
+    private func setCaptureMode(_ active: Bool) {
+        takingScreenshot = active
+        escape?.isActive = !active && current != nil
+    }
+
+    /// Takes the chain off the screen but keeps its pages and their scroll positions, unlike hide().
+    private func setOffScreen(_ off: Bool) {
+        var popup: Popup? = self
+        while let p = popup, p.current != nil {
+            for window in [p.highlight, p.panel] {
+                if off { window.orderOut(nil) } else { window.orderFrontRegardless() }
+            }
+            popup = p.child
+        }
+    }
+
+    @objc private func pick(_ item: NSMenuItem) { picked = item.representedObject as? Screenshot }
+
+    /// Blocks while the menu is open. nil when the user closes it.
+    private func pickScreenshot() -> Screenshot? {
+        let menu = NSMenu()
+        for kind in Screenshot.allCases {
+            let item = menu.addItem(withTitle: kind.rawValue, action: #selector(pick), keyEquivalent: "")
+            item.target = self
+            item.representedObject = kind
+            item.image = NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil)
+        }
+        picked = nil
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        return picked
+    }
+
+    /// The camera captures the screen and adds the image to the entry's note. The button shows how it went.
+    private func screenshot(entry index: Int) {
+        let owner = root ?? self
+        guard !owner.takingScreenshot, let content = current, let entries = content.result?.entries,
+              entries.indices.contains(index), let states = content.states, states.indices.contains(index),
+              case .added(let ids, let duplicate, _) = states[index] else { return }
+        let settings = loadAnkiSettings()
+        guard settings.isConfigured, !settings.screenshotFields.isEmpty else {
+            owner.hide()
+            let alert = NSAlert()
+            alert.messageText = "Choose a screenshot field"
+            alert.informativeText = "Put {screenshot} in the image field in Anki Settings, then click Save."
+            alert.addButton(withTitle: "Anki Settings…")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { AnkiSettingsWindow.show() }
+            return
+        }
+        let key = Mining.noteKey(entries[index], query: content.query, scan: content.scan, settings: settings)
+        guard !Popup.adding.contains(key) else { return }
+        owner.setCaptureMode(true)
+        guard let kind = pickScreenshot() else { return owner.setCaptureMode(false) }
+        Popup.adding.insert(key)
+        let screen = panel.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        let page = generation
+        func note(_ screenshot: ScreenshotState) -> AnkiButtonState {
+            .added(noteIDs: ids, duplicate: duplicate, screenshot: screenshot)
+        }
+        if kind != .screen { owner.setOffScreen(true) }
+        Task {
+            let capture = await Task.detached { try await kind.take(display: screen ?? CGMainDisplayID()) }.result
+            if kind != .screen { owner.setOffScreen(false) }
+            owner.setCaptureMode(false)
+            var outcome = states[index]
+            do {
+                if let png = try capture.get() {
+                    setAnkiState(note(.saving), key: key, settings: settings)
+                    try await Task.detached {
+                        try Mining.attachScreenshot(png, id: ids.first, key: key, settings: settings)
+                    }.value
+                    outcome = note(.saved(fields: settings.screenshotFields.sorted().joined(separator: ", ")))
+                }
+            } catch {
+                outcome = note(.failed(error.localizedDescription))
+                // The page that would show it is gone.
+                if page != generation {
+                    NSApp.activate()
+                    NSAlert(error: error).runModal()
+                }
+            }
+            Popup.adding.remove(key)
+            setAnkiState(outcome, key: key, settings: settings)
+        }
+    }
+
     /// ＋ adds the entry as a note and ↻ updates its note, with a spinner while it runs.
     /// The outcome goes to every button of that note on the page shown when it ends.
     private func write(entry index: Int) {
@@ -371,7 +467,8 @@ final class Popup: NSObject, WKNavigationDelegate {
 
     /// The only way a button changes once the page shows. It swaps that one element, so the scroll position stays.
     private func setAnkiState(_ state: AnkiButtonState, entry index: Int) {
-        guard var shown = current, shown.states?.indices.contains(index) == true else { return }
+        guard var shown = current, let states = shown.states, states.indices.contains(index),
+              states[index] != state else { return }
         shown.states?[index] = state
         current = shown
         // A page still loading has no button to swap.
