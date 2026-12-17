@@ -56,25 +56,27 @@ private func runOCRCommand(_ args: [String]) async {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     do {
         guard rest.count == 3, let x = Double(rest[1]), let y = Double(rest[2]) else {
-            for attempt in scanAttempts {
+            for attempt in ScanAttempt.allCases {
                 let start = ContinuousClock.now
                 let lines = try await attempt.recognize(image, bounds)
-                print("attempt \(attempt.name): \(lines.count) lines, \(ContinuousClock.now - start)")
+                print("attempt \(attempt.rawValue): \(lines.count) lines, \(ContinuousClock.now - start)")
                 printLines(lines)
             }
             return
         }
         let p = CGPoint(x: x, y: y)
-        var start = ContinuousClock.now
         var captured: CGImage?
-        let hit = try await scan(at: p, within: bounds, capture: { region in
+        let hit = try await scan(at: p, within: bounds, capture: { _, region in
             captured = image.cropping(to: region)
             return captured!
-        }) { attempt, region, lines in
+        }) { attempt, image, region in
+            let start = ContinuousClock.now
+            let lines = try await attempt.recognize(image, region)
             let found = hitTest(lines, at: p) != nil
-            print("attempt \(attempt.name) region \(fmt(region)): \(lines.count) lines, \(found ? "hit" : "no hit"), \(ContinuousClock.now - start)")
+            let detail = "\(lines.count) lines, \(found ? "hit" : "no hit"), \(ContinuousClock.now - start)"
+            print("attempt \(attempt.rawValue) region \(fmt(region)): \(detail)")
             printLines(lines)
-            start = ContinuousClock.now
+            return lines
         }
         guard let hit else { return print("no character at \(Int(x)),\(Int(y))") }
         print("hit: \(Array(hit.line.text)[hit.index]) at index \(hit.index) of \"\(hit.line.text)\"")
@@ -187,9 +189,54 @@ private func selfTestAnkiAdds() {
 }
 
 /// `--selftest`: the geometry, update and detection logic, checked with preconditions so release builds keep them.
+private func selfTestDeveloperMode() {
+    let screen = CGRect(x: -1200, y: 0, width: 1200, height: 1000)
+    let p = CGPoint(x: -600, y: 300)
+    precondition(ScanAttempt.horizontal.region(at: p, within: screen)
+                 == CGRect(x: -850, y: 250, width: 800, height: 100))
+    precondition(ScanAttempt.vertical.region(at: p, within: screen)
+                 == CGRect(x: -720, y: 150, width: 240, height: 700))
+    let sizes = CropSizes(horizontal: CGSize(width: 400, height: 80), vertical: CGSize(width: 120, height: 350))
+    let edge = CGPoint(x: -100, y: 20)
+    precondition(ScanAttempt.horizontal.region(at: edge, within: screen, sizes: sizes)
+                 == CGRect(x: -225, y: 0, width: 225, height: 60))
+    precondition(ScanAttempt.vertical.region(at: edge, within: screen, sizes: sizes)
+                 == CGRect(x: -160, y: 0, width: 120, height: 295))
+    precondition(CropSizes.load(try? JSONEncoder().encode(sizes)) == sizes)
+    precondition(CropSizes.load(try? JSONEncoder().encode(CropSizes(horizontal: .zero))) == CropSizes())
+    let display = NSRect(x: 0, y: 0, width: 1000, height: 800), label = NSSize(width: 200, height: 14)
+    let middle = NSRect(x: 100, y: 300, width: 400, height: 100)
+    precondition(readoutFrame(for: middle, size: label, in: display).origin == NSPoint(x: 100, y: 400))
+    let topRight = NSRect(x: 900, y: 750, width: 100, height: 50)
+    precondition(readoutFrame(for: topRight, size: label, in: display).origin == NSPoint(x: 800, y: 736))
+    precondition(readoutFrame(for: display, size: label, in: display).origin == NSPoint(x: 0, y: 786))
+    for popup in [NSRect(x: 250, y: 350, width: 420, height: 300), NSRect(x: 150, y: 350, width: 420, height: 300)] {
+        let frame = readoutFrame(for: middle, size: label, in: display, avoiding: popup)
+        precondition(!frame.intersects(popup) && display.contains(frame))
+    }
+    let twoLines = NSSize(width: 260, height: 28)
+    for y: CGFloat in [0, 20, 350, 680, 700] {
+        let crop = NSRect(x: 100, y: y, width: 800, height: 100)
+        let popup = popupFrame(below: NSRect(x: 350, y: crop.midY - 10, width: 40, height: 20), in: display)
+        let frame = readoutFrame(for: crop, size: twoLines, in: display, avoiding: popup)
+        precondition(display.contains(frame) && !frame.intersects(popup) && !frame.intersects(crop))
+    }
+    let start = ContinuousClock.now
+    let usage = { (seconds: Int, cpu: Int, gpu: Int?) in
+        ProcessUsage(taken: start + .seconds(seconds), cpu: .milliseconds(cpu), gpu: gpu.map { .milliseconds($0) },
+                     memory: 0, neuralEngine: 0)
+    }
+    let busy = usage(2, 3100, 600).percent(since: usage(0, 100, 100))
+    precondition(busy.cpu == 150 && busy.gpu == 25)
+    precondition(usage(2, 100, nil).percent(since: usage(0, 100, 100)) == (0, nil))
+    precondition(usage(2, 100, 100).percent(since: usage(0, 100, nil)) == (0, nil))
+    precondition(usage(2, 100, 50).percent(since: usage(0, 100, 100)) == (0, nil))
+}
+
 private func selfTest() {
     selfTestUpdateAndBrowsers()
     selfTestAnkiAdds()
+    selfTestDeveloperMode()
     let capture = CGRect(x: 100, y: 200, width: 800, height: 100)
     precondition(globalRect(CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5), in: capture)
                  == CGRect(x: 500, y: 250, width: 200, height: 50))

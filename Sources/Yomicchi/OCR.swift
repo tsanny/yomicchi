@@ -7,20 +7,36 @@ struct OCRLine {
     let charRects: [CGRect]
 }
 
-/// One way to read text around a point: which screen region to capture and which engine reads it.
-struct ScanAttempt {
-    let name: String
-    let region: (CGPoint) -> CGRect
-    let recognize: (CGImage, CGRect) async throws -> [OCRLine]
+struct CropSizes: Codable, Equatable {
+    static let range: ClosedRange<CGFloat> = 40...1600
+    var horizontal = CGSize(width: 800, height: 100)
+    var vertical = CGSize(width: 240, height: 700)
+
+    static func load(_ data: Data?) -> Self {
+        guard let data, let value = try? JSONDecoder().decode(Self.self, from: data),
+              [value.horizontal, value.vertical].allSatisfy({ range.contains($0.width) && range.contains($0.height) })
+        else { return Self() }
+        return value
+    }
 }
 
-// ponytail: fixed region sizes fit UI and body text. Big manga text needs larger or font-adaptive regions.
-let scanAttempts = [
-    ScanAttempt(name: "horizontal", region: { CGRect(x: $0.x - 250, y: $0.y - 50, width: 800, height: 100) },
-                recognize: recognizeHorizontal),
-    ScanAttempt(name: "vertical", region: { CGRect(x: $0.x - 120, y: $0.y - 150, width: 240, height: 700) },
-                recognize: recognizeVertical),
-]
+enum ScanAttempt: String, CaseIterable {
+    case horizontal, vertical
+
+    var recognize: (CGImage, CGRect) async throws -> [OCRLine] {
+        self == .horizontal ? recognizeHorizontal : recognizeVertical
+    }
+
+    func region(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes()) -> CGRect {
+        let (size, pointer) = switch self {
+        case .horizontal: (sizes.horizontal, CGPoint(x: 250.0 / 800, y: 0.5))
+        case .vertical: (sizes.vertical, CGPoint(x: 0.5, y: 150.0 / 700))
+        }
+        let origin = CGPoint(x: p.x - (size.width * pointer.x).rounded(),
+                             y: p.y - (size.height * pointer.y).rounded())
+        return CGRect(origin: origin, size: size).intersection(bounds).integral
+    }
+}
 
 // Scanner geometry is CG global: points, origin at the top-left of the primary display, y down.
 // These three functions are the only conversions in or out of it.
@@ -79,7 +95,7 @@ func warmUpOCR() async {
     ctx?.setFillColor(gray: 1, alpha: 1)
     ctx?.fill(size)
     guard let image = ctx?.makeImage() else { return }
-    for attempt in scanAttempts { _ = try? await attempt.recognize(image, size) }
+    for attempt in ScanAttempt.allCases { _ = try? await attempt.recognize(image, size) }
 }
 
 /// The character under the cursor, in its line.
@@ -107,18 +123,17 @@ func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
     return best?.hit
 }
 
-/// Tries `scanAttempts` in order and stops at the first one that reads any text, hit or not.
+/// Stops at the first attempt that reads any text, hit or not.
 /// Horizontal text with no hit means the pointer is in a gap, and the vertical pass would find nothing there.
 /// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
 // ponytail: a horizontal caption next to vertical text (manga) hides the vertical text. Fall through when no line is near `p` if that bites.
-func scan(at p: CGPoint, within bounds: CGRect,
-          capture: (CGRect) async throws -> CGImage,
-          trace: (ScanAttempt, CGRect, [OCRLine]) -> Void = { _, _, _ in }) async throws -> ScanHit? {
-    for attempt in scanAttempts {
-        let region = attempt.region(p).intersection(bounds).integral
+func scan(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes(),
+          capture: (ScanAttempt, CGRect) async throws -> CGImage,
+          recognize: (ScanAttempt, CGImage, CGRect) async throws -> [OCRLine]) async throws -> ScanHit? {
+    for attempt in ScanAttempt.allCases {
+        let region = attempt.region(at: p, within: bounds, sizes: sizes)
         guard !region.isEmpty else { continue }
-        let lines = try await attempt.recognize(try await capture(region), region)
-        trace(attempt, region, lines)
+        let lines = try await recognize(attempt, try await capture(attempt, region), region)
         if !lines.isEmpty { return hitTest(lines, at: p) }
     }
     return nil

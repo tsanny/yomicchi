@@ -88,6 +88,18 @@ private final class PopupWebView: WKWebView {
     }
 }
 
+@MainActor
+func clickThroughWindow(level: NSWindow.Level) -> NSWindow {
+    let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    window.ignoresMouseEvents = true
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.level = level
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    return window
+}
+
 /// The lookup popup and the highlight over the matched text. Holding the scan key over a popup's text opens a child
 /// popup, and so on down to `maxDepth`. A popup has at most one child, and hiding a popup hides its child.
 @MainActor
@@ -105,7 +117,7 @@ final class Popup: NSObject, WKNavigationDelegate {
     private let lookup: Lookup
     private let panel = PopupPanel(contentRect: NSRect(origin: .zero, size: popupSize),
                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-    private let highlight = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    private let highlight = clickThroughWindow(level: .popUpMenu)
     private let web: WKWebView
     private var loadedHTML: String?
     /// The last message. The Anki buttons can arrive and reload the page right after it, so a new page shows it again.
@@ -167,12 +179,6 @@ final class Popup: NSObject, WKNavigationDelegate {
         mark.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
         mark.layer?.cornerRadius = 3
         highlight.contentView = mark
-        highlight.ignoresMouseEvents = true
-        highlight.isOpaque = false
-        highlight.backgroundColor = .clear
-        highlight.hasShadow = false
-        highlight.level = .popUpMenu
-        highlight.collectionBehavior = panel.collectionBehavior
     }
 
     /// nil hides the popup and the highlight, like Yomitan when the scan finds nothing.
@@ -236,6 +242,8 @@ final class Popup: NSObject, WKNavigationDelegate {
         current = nil
         generation += 1
     }
+
+    var frame: NSRect? { panel.isVisible ? panel.frame : nil }
 
     /// The deepest shown popup of this chain that contains the point.
     func popup(at cocoaPoint: NSPoint) -> Popup? {
