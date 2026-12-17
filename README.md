@@ -103,6 +103,24 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 - To hear the first entry of each new popup, turn on **Play Audio Automatically** in the menu.
 - If Yomitan is installed in a browser, Yomicchi does nothing over that browser's windows, so you do not get two popups. Hold the pointer on **Pause in Browsers with Yomitan** in the menu to see which browsers have Yomitan. To scan in those browsers too, turn the item off. Yomicchi finds Yomitan from the Chrome Web Store, the Edge Add-ons store, and Firefox Add-ons in Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Opera, Firefox, Zen, LibreWolf, and Floorp.
 
+### Inspect a scan
+
+Open **About Yomicchi** from the menu bar and turn on **Developer Mode**. Hold the scan key over text to see the
+area Yomicchi reads. The outline stops at the edge of the display. If the horizontal scan finds no text, Yomicchi
+tries a vertical scan and the outline turns teal. When the scan ends, the outline shows its timings, a green box for
+each character that the OCR read, and a pink box for the character under the pointer. A second line shows the CPU and
+GPU that Yomicchi used during that scan, and its memory at the end.
+
+**About Yomicchi** shows the capture, recognition, dictionary query, and popup times of the last scan, and the text
+that the OCR read. Keep the window open to watch them while you scan another app.
+
+**Live usage** in the window shows what Yomicchi used in the last second: CPU, where 100% is one full core, memory,
+Neural Engine memory, and GPU. GPU shows a dash until Yomicchi uses the GPU, or if macOS does not report it. These
+values update only while the window is open and **Developer Mode** is on.
+
+In **About Yomicchi**, adjust the width and height of each area in screen points. Turn off **Developer Mode** to
+hide the outline and use the default sizes again.
+
 ## How it works and why it needs Screen Recording
 
 **Yomicchi does not record your screen and saves a screenshot only when you ask it to.
@@ -114,7 +132,10 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
   Yomicchi scans once when you press the key, unless you typed in the last second.
   It scans again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing.
   When the key is up, Yomicchi captures nothing unless you click the camera button.
-- **What it captures.** One still image of a small area around the pointer. First it takes an 800 × 100 point strip. Only if the strip has no text at all, it takes a 240 × 700 point column for vertical text. It uses the ScreenCaptureKit call for one image (`SCScreenshotManager.captureImage`), not a video stream. The pointer and Yomicchi's own popup are left out of the image.
+- **What it captures.** By default, Yomicchi takes an 800 × 100 point strip around the pointer. If the strip has
+  no text, it takes a 240 × 700 point column for vertical text. You can [change these sizes](#inspect-a-scan) in
+  Developer Mode. Each capture uses ScreenCaptureKit's `SCScreenshotManager.captureImage` for a single still image.
+  It leaves out the pointer and Yomicchi's own windows.
 - **Scan images.** Apple's Vision framework reads the text on your Mac.
   The scan stays in memory for the current popup. If your template includes `{screenshot}`, adding or updating a note
   can send the scan to your configured AnkiConnect server. The default Lapis templates omit this marker.
@@ -239,8 +260,8 @@ Yomicchi uses no language model and no AI service. Apple's Vision framework read
 ## Known limits
 
 - The OCR reads Japanese only.
-- The capture areas have a fixed size: 800 × 100 points for horizontal text and 240 × 700 points for vertical text. Large manga text can be bigger than these areas.
-- Vertical text uses a slower recognizer, so a lookup takes 0.4 to 1.1 seconds. Yomicchi tries it only when the horizontal pass finds no character under the pointer.
+- Large manga text can exceed the default capture areas. You can [resize them in Developer Mode](#inspect-a-scan).
+- Vertical text uses a slower recognizer. Yomicchi tries it only when the horizontal pass finds no text in the strip.
 - The popup has a fixed size of 420 × 300 points.
 - Links in the popup that are not word lookups do not open.
 - After you click **＋** or **✓**, the popup page reloads and goes back to the top.

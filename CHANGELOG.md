@@ -9,6 +9,11 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 - A camera button beside a word already in Anki captures the entire screen, a window, or a portion of the screen.
   Yomicchi adds the image to the note fields that use `{screenshot}`.
 - After **＋**, **↻** or the camera, a message in the popup says what Anki saved, such as the deck of a new note.
+- Turn on **Developer Mode** in **About Yomicchi** to see the OCR area while you hold the scan key.
+  It boxes each character that the OCR read, and shows how long the scan, lookup, and popup took.
+  You can also resize the horizontal and vertical areas.
+  The outline also shows the CPU, GPU, and memory that Yomicchi used for the scan, and **About Yomicchi** shows its
+  live usage.
 
 ### Changed
 

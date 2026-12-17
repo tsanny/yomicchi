@@ -36,7 +36,7 @@ private var lastKeyDown: TimeInterval {
 final class Scanner {
     /// The screen at a CG point, or a popup's page at a Cocoa point, whose result opens the popup's child.
     private enum ScanTarget {
-        case screen(CGPoint)
+        case screen(CGPoint, ScanMetrics?)
         case page(Popup, NSPoint)
     }
 
@@ -48,6 +48,7 @@ final class Scanner {
     private let popup: Popup
     private let lookup: Lookup
     private let capturer = ScreenCapturer()
+    let developer = DeveloperMode()
     private var state = ScanState.idle
     /// The cursor at the last scan, or while the modifier is up. After the press, a scan needs 3 pt of movement from here.
     private var anchor: CGPoint?
@@ -95,6 +96,7 @@ final class Scanner {
             self.shown = nil
         }
         let scannable = over.map { Popup.scanPopups && $0.canOpenChild } ?? true
+        if !held || pressed || over != nil { developer.overlay.hide() }
         guard held, !pressed, scannable, let anchor else {
             anchor = p
             return
@@ -110,7 +112,7 @@ final class Scanner {
             }
             return
         }
-        let target = over.map { ScanTarget.page($0, mouse) } ?? .screen(p)
+        let target = over.map { ScanTarget.page($0, mouse) } ?? .screen(p, developer.request(at: p))
         switch state {
         case .idle: run(target)
         case .running: state = .running(next: target)
@@ -120,43 +122,63 @@ final class Scanner {
     private func run(_ target: ScanTarget) {
         state = .running(next: nil)
         Task { [pausedApps, popup] in
-            let (content, destination): (PopupContent?, Popup?) = switch target {
-            case .screen(let p): (await content(at: p, pausedApps: pausedApps), popup)
-            case .page(let host, let p): (await host.scanPage(at: p), host.childForShowing())
+            let (content, destination, metrics): (PopupContent?, Popup?, ScanMetrics?) = switch target {
+            case .screen(let p, let metrics):
+                (await content(at: p, pausedApps: pausedApps, metrics: metrics), popup, metrics)
+            case .page(let host, let p): (await host.scanPage(at: p), host.childForShowing(), nil)
             }
             // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
             if lastKeyDown <= pressedAt, !popup.takingScreenshot, let destination {
                 destination.show(content)
+                metrics?.popupShown(at: destination.frame)
                 if content != nil { shown = (destination, ProcessInfo.processInfo.systemUptime) }
             }
+            if let metrics { developer.finish(metrics) }
             if case .running(let next?) = state { run(next) } else { state = .idle }
         }
     }
 
     /// Capture, OCR, and lookup, off the main thread. nil hides the popup.
-    private nonisolated func content(at p: CGPoint, pausedApps: Set<String>) async -> PopupContent? {
+    private nonisolated func content(at p: CGPoint, pausedApps: Set<String>,
+                                     metrics: ScanMetrics?) async -> PopupContent? {
         let window = frontWindow(at: p)
         if let id = window?.bundleID, pausedApps.contains(id) { return nil }
-        var display = CGDirectDisplayID(), count: UInt32 = 0
-        guard CGGetDisplaysWithPoint(p, 1, &display, &count) == .success, count == 1 else { return nil }
-        let id = display
+        guard let id = displayID(at: p) else { return nil }
         do {
             var captured: CGImage?
-            guard let hit = try await scan(at: p, within: CGDisplayBounds(id), capture: {
-                let image = try await capturer.capture($0, display: id)
-                captured = image
-                return image
-            }) else { return nil }
-            guard let result = try await lookup.lookup(hit.lookupText) else {
+            let hit = try await metrics.measure(\.scan) {
+                try await scan(at: p, within: CGDisplayBounds(id), sizes: metrics?.sizes ?? CropSizes(),
+                               capture: { attempt, region in
+                    await metrics?.outline(attempt, region: region)
+                    let image = try await metrics.measure(\.capture) { try await capturer.capture(region, display: id) }
+                    captured = image
+                    return image
+                }, recognize: { attempt, image, region in
+                    let lines = try await metrics.measure(\.recognition) { try await attempt.recognize(image, region) }
+                    metrics?.lines = lines
+                    return lines
+                })
+            }
+            metrics?.hit = hit
+            guard let hit else { return nil }
+            let result = try await metrics.measure(\.query) { try await lookup.lookup(hit.lookupText) }
+            guard let result else {
                 return PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: hit.highlight(1))
             }
             guard result.matchLength > 0 else { return nil }
-            let scan = ScanContext(line: hit.line.text, index: hit.index, image: captured, documentTitle: window?.documentTitle ?? "")
+            let context = ScanContext(line: hit.line.text, index: hit.index, image: captured,
+                                      documentTitle: window?.documentTitle ?? "")
             return PopupContent(html: Renderer.html(result), anchor: hit.highlight(result.matchLength),
-                                result: result, query: hit.lookupText, scan: scan)
+                                result: result, query: hit.lookupText, scan: context)
         } catch {
             NSLog("Yomicchi: scan failed: %@", "\(error)" as NSString)
             return nil
         }
     }
+}
+
+func displayID(at p: CGPoint) -> CGDirectDisplayID? {
+    var display = CGDirectDisplayID(), count: UInt32 = 0
+    guard CGGetDisplaysWithPoint(p, 1, &display, &count) == .success, count == 1 else { return nil }
+    return display
 }

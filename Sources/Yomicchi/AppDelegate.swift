@@ -93,11 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openGitHub() { NSWorkspace.shared.open(URL(string: "https://github.com/tsanny/yomicchi")!) }
 
-    /// The standard panel: version, build and the license line from Info.plist.
-    @objc private func showAbout() {
-        NSApp.activate()
-        NSApp.orderFrontStandardAboutPanel(nil)
-    }
+    @objc private func showAbout() { AboutWindow.show(scanner.developer) }
 
     @objc private func grantScreenRecording() {
         CGRequestScreenCaptureAccess()
