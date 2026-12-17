@@ -22,6 +22,8 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Fixed
 
 - **↻** reports an error when Anki ignores the update, as it can while the note is open in Anki's browser.
+- Characters that the edge of the OCR area cuts no longer reach the lookup or the Anki sentence. Before, the OCR
+  misread them, for example 待っていた as 待ってし.
 
 ## [0.3.0] - 2026-12-14
 

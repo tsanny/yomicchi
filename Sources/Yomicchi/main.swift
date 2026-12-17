@@ -58,7 +58,7 @@ private func runOCRCommand(_ args: [String]) async {
         guard rest.count == 3, let x = Double(rest[1]), let y = Double(rest[2]) else {
             for attempt in ScanAttempt.allCases {
                 let start = ContinuousClock.now
-                let lines = try await attempt.recognize(image, bounds)
+                let lines = try await attempt.recognize(image, bounds, within: bounds)
                 print("attempt \(attempt.rawValue): \(lines.count) lines, \(ContinuousClock.now - start)")
                 printLines(lines)
             }
@@ -71,7 +71,7 @@ private func runOCRCommand(_ args: [String]) async {
             return captured!
         }) { attempt, image, region in
             let start = ContinuousClock.now
-            let lines = try await attempt.recognize(image, region)
+            let lines = try await attempt.recognize(image, region, within: bounds)
             let found = hitTest(lines, at: p) != nil
             let detail = "\(lines.count) lines, \(found ? "hit" : "no hit"), \(ContinuousClock.now - start)"
             print("attempt \(attempt.rawValue) region \(fmt(region)): \(detail)")
@@ -245,6 +245,11 @@ private func selfTest() {
     precondition(hitTest([line], at: CGPoint(x: -1.5, y: 10))?.index == 0)
     precondition(hitTest([line], at: CGPoint(x: 43, y: 10)) == nil)
     precondition(ScanHit(line: line, index: 0).highlight(5) == CGRect(x: 0, y: 0, width: 40, height: 20))
+    let strip = CGRect(x: 100, y: 0, width: 80, height: 100)
+    let cut = OCRLine(text: "豆待っし", charRects: [103, 104, 156, 157].map { CGRect(x: $0, y: 0, width: 20, height: 100) })
+    precondition(ScanAttempt.horizontal.whole(cut, in: strip, within: strip.insetBy(dx: -1, dy: -1)).text == "待っ")
+    precondition(ScanAttempt.horizontal.whole(cut, in: strip, within: strip.insetBy(dx: 0, dy: -1)).text == "豆待っし")
+    precondition(ScanAttempt.vertical.whole(cut, in: strip, within: strip.insetBy(dx: 0, dy: -1)).text.isEmpty)
     let visible = NSRect(x: 0, y: 0, width: 1000, height: 800)
     precondition(popupFrame(below: NSRect(x: 100, y: 500, width: 50, height: 20), in: visible).origin == NSPoint(x: 100, y: 194))
     precondition(popupFrame(below: NSRect(x: 100, y: 100, width: 50, height: 20), in: visible).origin == NSPoint(x: 100, y: 126))
