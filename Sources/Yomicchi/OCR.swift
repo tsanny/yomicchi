@@ -46,6 +46,18 @@ enum ScanAttempt: String, CaseIterable {
         return OCRLine(text: String(kept.map(\.0)), charRects: kept.map(\.1))
     }
 
+    /// `region` grown to 4 characters across the lines, within `area`, when a character of `lines` is more than half
+    /// as large. Such text reads badly, and large vertical text even reads as junk horizontal text. nil when it fits.
+    func grown(_ region: CGRect, for lines: [OCRLine], within area: CGRect) -> CGRect? {
+        let across = { (r: CGRect) in self == .horizontal ? r.height : r.width }
+        let size = lines.flatMap(\.charRects).map(across).max() ?? 0
+        guard 2 * size > across(region) else { return nil }
+        let grow = (4 * size - across(region)) / 2
+        let grown = region.insetBy(dx: self == .horizontal ? 0 : -grow, dy: self == .horizontal ? -grow : 0)
+            .intersection(area).integral
+        return grown == region ? nil : grown
+    }
+
     /// What one scan captures: the areas of both passes, so the vertical pass needs no second capture.
     static func captureArea(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes()) -> CGRect {
         allCases.map { $0.region(at: p, within: bounds, sizes: sizes) }.reduce(.null) { $0.union($1) }
@@ -178,16 +190,23 @@ func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
 /// Horizontal text with no hit means the pointer is in a gap, and the vertical pass would find nothing there.
 /// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
 /// The passes do not run at the same time: that made horizontal text 14 to 22% slower.
+/// Large text gets one more read of each pass, in a grown area but from the same capture.
 // ponytail: a horizontal caption next to vertical text (manga) hides the vertical text. Fall through when no line is near `p` if that bites.
 func scan(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes(),
           capture: (CGRect) async throws -> CGImage,
           recognize: (ScanAttempt, CGImage, CGRect) async throws -> [OCRLine]) async throws -> ScanHit? {
     let area = ScanAttempt.captureArea(at: p, within: bounds, sizes: sizes)
-    let image = try await capture(area)
+    let captured = try await capture(area)
     for attempt in ScanAttempt.allCases {
         let region = attempt.region(at: p, within: bounds, sizes: sizes)
-        guard let image = image.cropping(to: region, of: area) else { continue }
-        let lines = try await recognize(attempt, image, region)
+        guard let image = captured.cropping(to: region, of: area) else { continue }
+        var lines = try await recognize(attempt, image, region)
+        if let grown = attempt.grown(region, for: lines, within: area),
+           let image = captured.cropping(to: grown, of: area) {
+            lines = try await recognize(attempt, image, grown)
+            // Large text with nothing at `p` is junk from text in the other direction.
+            if hitTest(lines, at: p) == nil { continue }
+        }
         if !lines.isEmpty { return hitTest(lines, at: p) }
     }
     return nil

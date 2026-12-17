@@ -107,7 +107,8 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 
 Open **About Yomicchi** from the menu bar and turn on **Developer Mode**. Hold the scan key over text to see the
 area Yomicchi captures. The outline stops at the edge of the display. Yomicchi first reads a strip of that area for
-horizontal text. If the strip has no text, it reads the column under the pointer and the outline turns teal. When the
+horizontal text. If the strip has no text, it reads the column under the pointer and the outline turns teal. For text
+more than half as large as the strip or the column, it reads a strip or column 4 characters across instead. When the
 scan ends, the outline shows its timings, a green box for each character that the OCR read, and a pink box for the
 character under the pointer. A second line shows the CPU and GPU that Yomicchi used during that scan, and its memory
 at the end.
@@ -138,9 +139,9 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
   When the key is up, Yomicchi captures nothing unless you click the camera button.
 - **What it captures.** By default, Yomicchi takes one 800 × 700 point image around the pointer for each scan. In it,
   Yomicchi reads an 800 × 100 point strip for horizontal text. If the strip has no text, it reads a 240 × 700 point
-  column for vertical text. It does not read the rest of the image. You can [change these sizes](#inspect-a-scan) in
-  Developer Mode. Each capture uses ScreenCaptureKit's `SCScreenshotManager.captureImage` for a single still image.
-  It leaves out the pointer and Yomicchi's own windows.
+  column for vertical text. For large text, it reads a larger part of the same image. It does not read the rest. You can
+  [change these sizes](#inspect-a-scan) in Developer Mode. Each capture uses ScreenCaptureKit's
+  `SCScreenshotManager.captureImage` for a single still image. It leaves out the pointer and Yomicchi's own windows.
 - **Scan images.** Apple's Vision framework reads the text on your Mac.
   The scan stays in memory for the current popup. If your template includes `{screenshot}`, adding or updating a note
   can send the scan to your configured AnkiConnect server. The default Lapis templates omit this marker.
@@ -266,7 +267,9 @@ Yomicchi uses no language model and no AI service. Apple's Vision framework read
 ## Known limits
 
 - The OCR reads Japanese only.
-- Large manga text can exceed the default capture areas. You can [resize them in Developer Mode](#inspect-a-scan).
+- Yomicchi reads text up to 550 points to the right of the pointer, or below it in vertical text. Of text larger than
+  about 100 points, the lookup gets only the first few characters. You can [resize the areas in Developer
+  Mode](#inspect-a-scan).
 - Vertical text takes longer. Yomicchi tries it only when the horizontal pass finds no text in the strip.
 - The popup has a fixed size of 420 × 300 points.
 - Links in the popup that are not word lookups do not open.

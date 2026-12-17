@@ -28,6 +28,8 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 - **↻** reports an error when Anki ignores the update, as it can while the note is open in Anki's browser.
 - Characters that the edge of the OCR area cuts no longer reach the lookup or the Anki sentence. Before, the OCR
   misread them, for example 待っていた as 待ってし.
+- Large text is read right more often. For text more than half as tall as the strip, or half as wide as the column,
+  Yomicchi reads again in an area 4 characters across. Large vertical text no longer reads as junk horizontal text.
 
 ## [0.3.0] - 2026-12-14
 
