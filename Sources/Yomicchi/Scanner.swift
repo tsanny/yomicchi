@@ -146,15 +146,18 @@ final class Scanner {
         guard let id = displayID(at: p) else { return nil }
         do {
             var captured: CGImage?
+            let bounds = CGDisplayBounds(id)
             let hit = try await metrics.measure(\.scan) {
-                try await scan(at: p, within: CGDisplayBounds(id), sizes: metrics?.sizes ?? CropSizes(),
+                try await scan(at: p, within: bounds, sizes: metrics?.sizes ?? CropSizes(),
                                capture: { attempt, region in
                     await metrics?.outline(attempt, region: region)
                     let image = try await metrics.measure(\.capture) { try await capturer.capture(region, display: id) }
                     captured = image
                     return image
                 }, recognize: { attempt, image, region in
-                    let lines = try await metrics.measure(\.recognition) { try await attempt.recognize(image, region) }
+                    let lines = try await metrics.measure(\.recognition) {
+                        try await attempt.recognize(image, region, within: bounds)
+                    }
                     metrics?.lines = lines
                     return lines
                 })

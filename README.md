@@ -111,6 +111,9 @@ tries a vertical scan and the outline turns teal. When the scan ends, the outlin
 each character that the OCR read, and a pink box for the character under the pointer. A second line shows the CPU and
 GPU that Yomicchi used during that scan, and its memory at the end.
 
+A character without a green box at the end of the area is one that the edge may cut. The OCR misreads those, so
+Yomicchi leaves them out of the lookup and the Anki sentence. The edge of the display cuts nothing.
+
 **About Yomicchi** shows the capture, recognition, dictionary query, and popup times of the last scan, and the text
 that the OCR read. Keep the window open to watch them while you scan another app.
 
@@ -191,6 +194,7 @@ If you just added the note, the screenshot goes to that note. Otherwise, it goes
 When you add a word, Yomicchi uses the following data from the scan.
 
 - **Sentence.** The OCR line, cut at 。, ！, and ？ around the word. Yomicchi reads one line at a time, so a sentence that continues on the next line stops at the end of the line.
+  A long line stops at the edge of the [area that Yomicchi reads](#inspect-a-scan).
 - **Screenshot.** The screen area that Yomicchi read.
 - **Document title.** The title of the window under the pointer.
 - **Audio.** The same audio that **🔊** plays. Yomicchi tries the sources in **Audio** in order and takes the first audio it finds. A source is `jpod101`, `language-pod-101`, `jisho`, or a custom JSON URL, for example `http://localhost:8770/?term={term}&reading={reading}`. With no sources, it uses JapanesePod101. When **Also try JapanesePod101, LanguagePod101 and Jisho** is on, Yomicchi then tries those of the three that are not in your list, in that order. This is Yomitan's **Enable Default Audio Sources**, and it is on by default.

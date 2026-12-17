@@ -23,8 +23,22 @@ struct CropSizes: Codable, Equatable {
 enum ScanAttempt: String, CaseIterable {
     case horizontal, vertical
 
-    var recognize: (CGImage, CGRect) async throws -> [OCRLine] {
-        self == .horizontal ? recognizeHorizontal : recognizeVertical
+    /// Reads `image`, the pixels of `region` on the display (or image) `bounds`.
+    func recognize(_ image: CGImage, _ region: CGRect, within bounds: CGRect) async throws -> [OCRLine] {
+        let read = self == .horizontal ? recognizeHorizontal : recognizeVertical
+        return try await read(image, region).map { whole($0, in: region, within: bounds) }
+    }
+
+    /// `line` without the characters at its ends that an edge of `region` may cut, which the OCR misreads.
+    /// The edges of `bounds` cut nothing. The sides along the line do not count: large text that fits can touch them.
+    func whole(_ line: OCRLine, in region: CGRect, within bounds: CGRect) -> OCRLine {
+        let kept = zip(line.text, line.charRects).filter { _, box in
+            // Vision's box of a cut character can end 3.3 pt inside the edge.
+            let box = box.insetBy(dx: -4, dy: -4).intersection(bounds)
+            return self == .horizontal ? box.minX >= region.minX && box.maxX <= region.maxX
+                                       : box.minY >= region.minY && box.maxY <= region.maxY
+        }
+        return OCRLine(text: String(kept.map(\.0)), charRects: kept.map(\.1))
     }
 
     func region(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes()) -> CGRect {
@@ -95,7 +109,7 @@ func warmUpOCR() async {
     ctx?.setFillColor(gray: 1, alpha: 1)
     ctx?.fill(size)
     guard let image = ctx?.makeImage() else { return }
-    for attempt in ScanAttempt.allCases { _ = try? await attempt.recognize(image, size) }
+    for attempt in ScanAttempt.allCases { _ = try? await attempt.recognize(image, size, within: size) }
 }
 
 /// The character under the cursor, in its line.
