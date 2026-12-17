@@ -80,18 +80,12 @@ extension SelfTest {
         var settings = AnkiSettings()
         settings.fields = [.init(name: "Word", template: "{expression}"),
                            .init(name: "Picture", template: "{sentence}{screenshot}")]
-        let original = "edited<img src=\"old.png\" />"
-        let note = AnkiNoteInfo(id: 1, fields: ["Word": "猫", "Picture": original])
-        let update = try? note.appendingScreenshot(to: settings.screenshotFields) { "one&two.png" }
-        if update != ["Picture": original + "<img src=\"one&amp;two.png\" />"] {
-            failures.append("screenshot changed existing content, updated the wrong fields or lost the image")
+        let note = AnkiNoteInfo(id: 1, fields: ["Word": "猫", "Picture": "old"])
+        if (try? note.screenshotValues(settings.screenshotFields)) != ["Picture": "old"] {
+            failures.append("wrong {screenshot} fields")
         }
-        for names: Set<String> in [[], ["Deleted"]] {
-            let result = try? note.appendingScreenshot(to: names) {
-                failures.append("stored media without a matching screenshot field")
-                return "orphan.png"
-            }
-            if result != nil { failures.append("accepted a missing screenshot field") }
+        for names: Set<String> in [[], ["Picture", "Deleted"]] where (try? note.screenshotValues(names)) != nil {
+            failures.append("accepted the screenshot fields \(names)")
         }
         check("title escaped like handlebars", render("{document-title}"), "a&#x3D;b")
         check("harmonic rank, first value per dictionary", render("{frequency-harmonic-rank}"), "60")

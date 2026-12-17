@@ -13,7 +13,10 @@ extension Renderer {
     html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
     .entry{padding:8px 12px 10px;border-bottom:1px solid var(--line)}
     .entry:last-child{border-bottom:0}
-    .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}
+    .head{display:flex;gap:4px}
+    .word{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:2px 6px}
+    .buttons{display:flex;gap:4px;margin-top:4px}
+    .buttons>[id]{display:contents}
     .term{font-size:22px;line-height:1.3;margin-right:4px}
     .term rt{font-size:11px;color:var(--muted)}
     .freq{font-size:11px;padding:0 6px;border-radius:8px;background:var(--accent-bg);color:var(--accent)}
@@ -35,22 +38,14 @@ extension Renderer {
     .img{color:var(--muted)}
     a{color:var(--accent);text-decoration:none}
     .msg{display:flex;align-items:center;justify-content:center;min-height:64px;padding:12px;color:var(--muted);text-align:center}
-    .head{position:relative;padding-right:26px}
-    .head.anki{padding-right:52px}
-    .audio-btn,.anki-btn{position:absolute;right:0;top:4px;width:22px;height:22px;line-height:22px;text-align:center;border-radius:5px;font-size:15px;background:var(--chip)}
-    .anki-btn{right:26px}
+    .audio-btn,.anki-btn{position:relative;flex:none;width:22px;height:22px;line-height:22px;text-align:center;border-radius:5px;font-size:15px;background:var(--chip)}
     .audio-btn.none{cursor:default}
     .anki-btn.added{color:#1f9d55}
-    .anki-btn.again,.anki-btn.camera{right:52px}
-    .head:has(.camera){padding-right:78px}
-    .head:has(.again){padding-right:104px}
-    .head:has(.again) .camera{right:78px}
     .anki-btn.error{color:#d93025;cursor:default}
     .anki-btn.busy::before{content:"";position:absolute;left:6px;top:6px;box-sizing:border-box;width:10px;height:10px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
     .camera svg{display:block;width:14px;height:14px;margin:4px}
     .camera svg{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
-    .anki-btn.saved{color:#1f9d55}
     .anki-btn.failed{color:#d93025}
     .toast{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);pointer-events:none}
     .toast{box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:5px 12px;border-radius:8px}
@@ -113,31 +108,28 @@ extension Renderer {
         func beside(_ duplicate: DuplicateBehavior) -> String {
             switch duplicate {
             case .prevent: ""
-            case .new: link("write", "＋", "anki-btn again", "Add to Anki again")
-            case .overwrite: link("write", "↻", "anki-btn again", "Update the note in Anki")
+            case .new: link("write", "＋", "anki-btn", "Add to Anki again")
+            case .overwrite: link("write", "↻", "anki-btn", "Update the note in Anki")
             }
         }
-        func camera(_ state: ScreenshotState) -> String {
-            func button(_ classes: String, _ title: String) -> String {
-                link("screenshot", cameraIcon, "anki-btn camera" + classes, escape(title))
-            }
-            func toast(_ classes: String, _ text: String) -> String {
-                "<span class=\"toast\(classes)\" role=\"status\">\(escape(text))</span>"
-            }
+        func busy(_ title: String) -> String { "<span class=\"anki-btn busy\" title=\"\(title)\"></span>" }
+        func camera(_ text: String, _ style: String = "", toast: Bool = true) -> String {
+            link("screenshot", cameraIcon, "anki-btn camera" + style, text)
+                + (toast ? "<span class=\"toast\(style)\" role=\"status\">\(text)</span>" : "")
+        }
+        func screenshotButton(_ state: ScreenshotState) -> String {
             switch state {
-            case .ready: return button("", "Add a screenshot to this note")
-            case .saving: return "<span class=\"anki-btn camera busy\" title=\"Saving the screenshot…\"></span>"
-            case .saved(let fields):
-                let text = "Screenshot saved to \(fields)"
-                return button(" saved", text + ". Click to add another.") + toast("", text)
-            case .failed(let message): return button(" failed", message) + toast(" failed", message)
+            case .ready: camera("Add a screenshot to this note", toast: false)
+            case .saving: busy("Saving the screenshot…")
+            case .saved(let fields): camera("Screenshot saved to \(escape(fields))", " added")
+            case .failed(let message): camera(escape(message), " failed")
             }
         }
         let button = switch state {
         case .add: link("write", "＋", "anki-btn", "Add to Anki")
-        case .adding: "<span class=\"anki-btn busy\" title=\"Saving to Anki…\"></span>"
+        case .adding: busy("Saving to Anki…")
         case .added(_, let duplicate, let screenshot):
-            camera(screenshot) + beside(duplicate)
+            screenshotButton(screenshot) + beside(duplicate)
                 + link("view", "✓", "anki-btn added", "In Anki. Click to show it in the browser.")
         case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
         }
@@ -148,12 +140,11 @@ extension Renderer {
         let term = e.reading == e.term
             ? escape(e.term)
             : "<ruby>\(escape(e.term))<rt>\(escape(e.reading))</rt></ruby>"
-        let head = button.map { $0.isEmpty ? "head" : "head anki" } ?? "head"
-        var out = "<div class=\"entry\"><div class=\"\(head)\">\(audio)\(button ?? "")<span class=\"term\">\(term)</span>"
+        var out = "<div class=\"entry\"><div class=\"head\"><div class=\"word\"><span class=\"term\">\(term)</span>"
         for f in e.frequencies {
             out += "<span class=\"freq\"><b>\(escape(f.dictionary))</b> \(escape(f.display))</span>"
         }
-        out += "</div>"
+        out += "</div><div class=\"buttons\">\(button ?? "")\(audio)</div></div>"
         for chain in e.inflections where !chain.isEmpty {
             out += "<div class=\"infl\">" + chain.map { "<span class=\"chip\">\(escape($0))</span>" }.joined(separator: " « ") + "</div>"
         }
@@ -426,7 +417,8 @@ extension SelfTest {
             "data-sc-content=\"glossary\"", "&lt;alt&gt;", "[image] pic", "<span>js</span>", "&lt;b&gt;",
         ].filter { !html.contains($0) }.map { "missing \($0)" }
         let muted = Renderer.html(LookupResult(entries: [entry, entry], matchLength: 1), anki: [.add, .add], noAudio: [0])
-        failures += ["title=\"No audio found\">🔇</span><span id=\"anki-0\"><a class=\"anki-btn\" href=\"yomicchi://anki/write?entry=0\"",
+        failures += ["title=\"No audio found\">🔇</span>",
+                     "<a class=\"anki-btn\" href=\"yomicchi://anki/write?entry=0\"",
                      "<a class=\"audio-btn\" href=\"yomicchi://audio?entry=1\""]
             .filter { !muted.contains($0) }.map { "missing \($0)" }
         if muted.contains("yomicchi://audio?entry=0") { failures.append("no-audio entry still links to audio") }
@@ -446,11 +438,7 @@ extension SelfTest {
         let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)
         for (i, state) in states.enumerated() {
             let button = Renderer.ankiButton(state, entry: i)
-            let canCapture = switch state {
-            case .added(_, _, .saving): false
-            case .added: true
-            default: false
-            }
+            let canCapture = if case .added(_, _, let screenshot) = state { screenshot != .saving } else { false }
             if button.contains("yomicchi://anki/screenshot?entry=\(i)") != canCapture {
                 failures.append("wrong screenshot action for \(state)")
             }

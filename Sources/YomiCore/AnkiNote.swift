@@ -113,7 +113,7 @@ public enum AnkiMarkers {
         "audio": { c in c.audioFile.map { "[sound:\(hbs($0))]" } ?? "" },
     ]
 
-    static func screenshotHTML(_ filename: String) -> String {
+    public static func screenshotHTML(_ filename: String) -> String {
         "<img src=\"\(hbs(filename))\" />"
     }
 

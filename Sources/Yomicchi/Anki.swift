@@ -1,6 +1,4 @@
 import AppKit
-import ImageIO
-import UniformTypeIdentifiers
 import YomiCore
 
 /// anki.json, or the file after `--anki-settings` (for runs against a mock AnkiConnect).
@@ -42,13 +40,6 @@ func frontWindow(at p: CGPoint) -> ScreenWindow? {
         return ScreenWindow(pid: pid, owner: w[kCGWindowOwnerName as String] as? String ?? "", title: w[kCGWindowName as String] as? String ?? "")
     }
     return nil
-}
-
-func pngData(_ image: CGImage) -> Data? {
-    let data = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(destination, image, nil)
-    return CGImageDestinationFinalize(destination) ? data as Data : nil
 }
 
 /// The Anki side of a popup. Every call blocks on AnkiConnect, so run it off the main thread.
@@ -98,8 +89,7 @@ enum Mining {
     private static func overwrite(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?,
                                   anki: AnkiConnect) throws -> Int {
         // Found before the media is stored, so a missing note leaves no files in Anki.
-        let key = noteKey(entry, query: query, scan: scan, settings: settings)
-        let existing = try anki.existingNote(matching: key)
+        let existing = try anki.duplicateNote(of: keyNote(entry, query: query, scan: scan, settings: settings))
         let note = try note(entry, query: query, scan: scan, settings: settings, translator: translator, anki: anki)
         try anki.updateNoteFields(id: existing.id, fields: settings.overwrittenFields(note, existing: existing.fields))
         return existing.id
@@ -109,7 +99,7 @@ enum Mining {
     private static func note(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?,
                              anki: AnkiConnect) throws -> AnkiNote {
         var note = context(entry, query: query, scan: scan, translator: translator)
-        if !settings.screenshotFields.isEmpty, let image = scan?.image, let png = pngData(image) {
+        if !settings.screenshotFields.isEmpty, let image = scan?.image, let png = try? pngData(image) {
             note.screenshotFile = try anki.storeScreenshot(png)
         }
         if settings.usesAudio {
@@ -123,19 +113,21 @@ enum Mining {
         return settings.note(note)
     }
 
-    /// Adds `png` to the {screenshot} fields of note `id`, or of the first note that `key` finds.
-    static func attachScreenshot(_ png: Data, id: Int?, key: String, settings: AnkiSettings) throws {
+    /// Adds `png` to the {screenshot} fields of note `id`, or of the first note that `entry` duplicates.
+    static func attachScreenshot(_ png: Data, to id: Int?, _ entry: TermEntry, query: String, scan: ScanContext?,
+                                 settings: AnkiSettings) throws {
         let anki = try AnkiConnect(settings, timeout: 5)
-        let note = try anki.existingNote(id: id, matching: key)
-        var file = ""
-        let fields = try note.appendingScreenshot(to: settings.screenshotFields) {
-            file = try anki.storeScreenshot(png)
-            return file
-        }
-        try anki.updateNoteFields(id: note.id, fields: fields)
+        let note = try id.map(anki.noteInfo)
+            ?? anki.duplicateNote(of: keyNote(entry, query: query, scan: scan, settings: settings))
+        // Checked before the image is stored, so a missing field leaves no file in Anki.
+        let old = try note.screenshotValues(settings.screenshotFields)
+        let file = try anki.storeScreenshot(png)
+        try anki.updateNoteFields(id: note.id, fields: old.mapValues {
+            $0.contains(file) ? $0 : $0 + AnkiMarkers.screenshotHTML(file)
+        })
         // AnkiConnect can report success but change nothing while the note is open in Anki's browser.
-        let saved = try anki.existingNote(id: note.id, matching: key)
-        guard fields.keys.allSatisfy({ saved.fields[$0]?.contains(file) == true }) else {
+        let saved = try anki.noteInfo(id: note.id).fields
+        guard old.keys.allSatisfy({ saved[$0]?.contains(file) == true }) else {
             throw AnkiConnectError("Anki did not save the screenshot. Close the note in Anki's browser and try again.")
         }
     }

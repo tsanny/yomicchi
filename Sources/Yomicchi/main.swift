@@ -113,8 +113,8 @@ private func runOCRCommand(_ args: [String]) async {
         if flags.contains("--anki-screenshot") {
             do {
                 let png = try Data(contentsOf: URL(fileURLWithPath: path))
-                let key = Mining.noteKey(entry, query: hit.lookupText, scan: scanContext, settings: settings)
-                try Mining.attachScreenshot(png, id: nil, key: key, settings: settings)
+                try Mining.attachScreenshot(png, to: nil, entry, query: hit.lookupText, scan: scanContext,
+                                            settings: settings)
                 print("anki: added a screenshot to \(entry.term)")
             } catch {
                 print("anki: screenshot failed: \(error.localizedDescription)")
