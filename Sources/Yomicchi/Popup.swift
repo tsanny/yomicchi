@@ -48,7 +48,7 @@ func startWrite(_ key: String, at index: Int, states: [AnkiButtonState]?, adding
     let write: DuplicateBehavior
     switch states[index] {
     case .add: write = .prevent
-    case .added(_, let duplicate, _) where duplicate != .prevent: write = duplicate
+    case .added(_, let duplicate) where duplicate != .prevent: write = duplicate
     default: return nil
     }
     return adding.insert(key).inserted ? write : nil
@@ -108,6 +108,8 @@ final class Popup: NSObject, WKNavigationDelegate {
     private let highlight = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
     private let web: WKWebView
     private var loadedHTML: String?
+    /// The last message. The Anki buttons can arrive and reload the page right after it, so a new page shows it again.
+    private var toast: (html: String, time: Date)?
     private var current: PopupContent?
     /// Bumped whenever the page changes, so a slow Anki reply for an older page is dropped.
     private var generation = 0
@@ -230,6 +232,7 @@ final class Popup: NSObject, WKNavigationDelegate {
         panel.orderOut(nil)
         highlight.orderOut(nil)
         loadedHTML = nil
+        toast = nil
         current = nil
         generation += 1
     }
@@ -325,22 +328,19 @@ final class Popup: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// ✓ shows the entry's notes in Anki's browser. An error replaces the button.
+    /// ✓ shows the entry's notes in Anki's browser.
     private func viewNotes(entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
         let entry = result.entries[index]
-        let page = generation
         let settings = loadAnkiSettings()
         Task {
-            let failure = await Task.detached { () -> String? in
-                do {
+            do {
+                try await Task.detached {
                     try Mining.view(entry, query: content.query, scan: content.scan, settings: settings)
-                    return nil
-                } catch {
-                    return error.localizedDescription
-                }
-            }.value
-            if let failure, page == generation { setAnkiState(.error(failure), entry: index) }
+                }.value
+            } catch {
+                announce(.failure(error))
+            }
         }
     }
 
@@ -363,40 +363,28 @@ final class Popup: NSObject, WKNavigationDelegate {
         return try await kind.take(display: screen ?? CGMainDisplayID())
     }
 
-    /// The camera button. A cancelled capture leaves the note and the button as they were.
+    /// The camera button. A cancelled capture changes nothing.
     private func addScreenshot(entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index),
               let states = content.states, states.indices.contains(index),
-              case .added(let ids, let duplicate, _) = states[index] else { return }
+              case .added(let ids, _) = states[index] else { return }
         let entry = result.entries[index]
         let settings = loadAnkiSettings()
         guard !settings.screenshotFields.isEmpty else { return askForScreenshotField() }
         let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
-        guard Popup.adding.insert(key).inserted else { return }
-        let page = generation
-        func show(_ screenshot: ScreenshotState) {
-            let state = AnkiButtonState.added(noteIDs: ids, duplicate: duplicate, screenshot: screenshot)
-            setAnkiState(state, key: key, settings: settings)
-        }
+        guard !Popup.adding.contains(key) else { return }
         Task {
-            defer { Popup.adding.remove(key) }
             do {
-                guard let png = try await root.takeScreenshot() else {
-                    return setAnkiState(states[index], key: key, settings: settings, showing: .adding)
-                }
-                show(.saving)
-                try await Task.detached {
+                // The popups are hidden meanwhile, so no other write of this note can start.
+                guard let png = try await root.takeScreenshot() else { return }
+                let fields = settings.screenshotFields.sorted().joined(separator: ", ")
+                save(key, settings: settings, before: states[index], message: "Screenshot saved to \(fields)") {
                     try Mining.attachScreenshot(png, to: ids.first, entry, query: content.query, scan: content.scan,
                                                 settings: settings)
-                }.value
-                show(.saved(fields: settings.screenshotFields.sorted().joined(separator: ", ")))
-            } catch {
-                show(.failed(error.localizedDescription))
-                // The page that would show it is gone.
-                if page != generation {
-                    NSApp.activate()
-                    NSAlert(error: error).runModal()
+                    return states[index]
                 }
+            } catch {
+                announce(.failure(error))
             }
         }
     }
@@ -412,29 +400,54 @@ final class Popup: NSObject, WKNavigationDelegate {
         if alert.runModal() == .alertFirstButtonReturn { AnkiSettingsWindow.show() }
     }
 
-    /// ＋ adds the entry as a note and ↻ updates its note, with a spinner while it runs.
-    /// The outcome goes to every button of that note on the page shown when it ends.
+    /// ＋ adds the entry as a note and ↻ updates its note.
     private func write(entry index: Int) {
         guard let content = current, let result = content.result, result.entries.indices.contains(index) else { return }
         let entry = result.entries[index]
         let settings = loadAnkiSettings()
         let key = Mining.noteKey(entry, query: content.query, scan: content.scan, settings: settings)
         // A fast double click, or the same note on another entry or page, must not write twice.
-        guard let write = startWrite(key, at: index, states: content.states, adding: &Popup.adding) else { return }
+        guard let states = content.states,
+              let write = startWrite(key, at: index, states: states, adding: &Popup.adding) else { return }
+        let message = Mining.message(write, term: entry.term, deck: settings.deck)
+        save(key, settings: settings, before: states[index], message: message) { [lookup] in
+            let id = try Mining.write(write, entry, query: content.query, scan: content.scan, settings: settings,
+                                      translator: await lookup.currentTranslator())
+            return .added(noteIDs: [id], duplicate: settings.duplicateBehavior)
+        }
+    }
+
+    /// Runs `write` for the note `key`, with a spinner on every button of that note.
+    /// A failed write brings the buttons back, so the user can try again.
+    private func save(_ key: String, settings: AnkiSettings, before: AnkiButtonState, message: String,
+                      write: @escaping @Sendable () async throws -> AnkiButtonState) {
+        Popup.adding.insert(key)
         setAnkiState(.adding, key: key, settings: settings)
         Task {
-            let translator = await lookup.currentTranslator()
-            let state: AnkiButtonState = await Task.detached {
-                do {
-                    let id = try Mining.write(write, entry, query: content.query, scan: content.scan, settings: settings, translator: translator)
-                    return .added(noteIDs: [id], duplicate: settings.duplicateBehavior)
-                } catch {
-                    return .error(error.localizedDescription)
-                }
-            }.value
+            let outcome = await Task.detached(operation: write).result
             Popup.adding.remove(key)
-            setAnkiState(state, key: key, settings: settings, showing: .adding)
+            setAnkiState((try? outcome.get()) ?? before, key: key, settings: settings, showing: .adding)
+            announce(outcome.map { _ in message })
         }
+    }
+
+    /// Shows the outcome in the popup. Once the popup is closed, only a failure is worth an alert.
+    private func announce(_ outcome: Result<String, any Error>) {
+        if current != nil {
+            toast = (Renderer.toast(outcome), .now)
+            if !web.isLoading { showToast() }
+        } else if case .failure(let error) = outcome {
+            NSApp.activate()
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func showToast() {
+        guard let toast, toast.time.timeIntervalSinceNow > -3 else { return }
+        web.callAsyncJavaScript("""
+        document.querySelector('.toast')?.remove();
+        document.body.insertAdjacentHTML('beforeend', html);
+        """, arguments: ["html": toast.html], in: nil, in: .defaultClient)
     }
 
     /// Sets `state` on every entry of the current page whose note is `key`. With `showing`, only on entries in that state.
@@ -500,5 +513,6 @@ final class Popup: NSObject, WKNavigationDelegate {
     /// The shadow follows the rounded content, so recompute it once the page draws.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         panel.invalidateShadow()
+        showToast()
     }
 }

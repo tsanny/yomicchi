@@ -46,7 +46,6 @@ extension Renderer {
     @keyframes spin{to{transform:rotate(360deg)}}
     .camera svg{display:block;width:14px;height:14px;margin:4px}
     .camera svg{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
-    .anki-btn.failed{color:#d93025}
     .toast{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);pointer-events:none}
     .toast{box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:5px 12px;border-radius:8px}
     .toast{background:#1f7a45;color:#fff;font-size:12px;animation:toast 3s forwards}
@@ -112,28 +111,23 @@ extension Renderer {
             case .overwrite: link("write", "↻", "anki-btn", "Update the note in Anki")
             }
         }
-        func busy(_ title: String) -> String { "<span class=\"anki-btn busy\" title=\"\(title)\"></span>" }
-        func camera(_ text: String, _ style: String = "", toast: Bool = true) -> String {
-            link("screenshot", cameraIcon, "anki-btn camera" + style, text)
-                + (toast ? "<span class=\"toast\(style)\" role=\"status\">\(text)</span>" : "")
-        }
-        func screenshotButton(_ state: ScreenshotState) -> String {
-            switch state {
-            case .ready: camera("Add a screenshot to this note", toast: false)
-            case .saving: busy("Saving the screenshot…")
-            case .saved(let fields): camera("Screenshot saved to \(escape(fields))", " added")
-            case .failed(let message): camera(escape(message), " failed")
-            }
-        }
         let button = switch state {
         case .add: link("write", "＋", "anki-btn", "Add to Anki")
-        case .adding: busy("Saving to Anki…")
-        case .added(_, let duplicate, let screenshot):
-            screenshotButton(screenshot) + beside(duplicate)
+        case .adding: "<span class=\"anki-btn busy\" title=\"Saving to Anki…\"></span>"
+        case .added(_, let duplicate):
+            link("screenshot", cameraIcon, "anki-btn camera", "Add a screenshot to this note") + beside(duplicate)
                 + link("view", "✓", "anki-btn added", "In Anki. Click to show it in the browser.")
         case .error(let message): "<span class=\"anki-btn error\" title=\"\(escape(message))\">!</span>"
         }
         return "<span id=\"anki-\(entry)\">\(button)</span>"
+    }
+
+    static func toastHTML(_ outcome: Result<String, any Error>) -> String {
+        let (style, text) = switch outcome {
+        case .success(let text): ("toast", text)
+        case .failure(let error): ("toast failed", error.localizedDescription)
+        }
+        return "<div class=\"\(style)\" role=\"status\">\(escape(text))</div>"
     }
 
     private static func entryHTML(_ e: TermEntry, audio: String, button: String?) -> String {
@@ -431,22 +425,21 @@ extension SelfTest {
         // The popup swaps one button by its id, so every state needs it and the page must hold the same markup.
         let states: [AnkiButtonState] = [.add, .adding, .added(noteIDs: [1]),
                                          .added(noteIDs: [1], duplicate: .new),
-                                         .added(noteIDs: [1], duplicate: .overwrite), .error("e"),
-                                         .added(noteIDs: [1], screenshot: .saving),
-                                         .added(noteIDs: [1], screenshot: .saved(fields: "Picture")),
-                                         .added(noteIDs: [1], screenshot: .failed("<closed>"))]
+                                         .added(noteIDs: [1], duplicate: .overwrite), .error("e")]
         let buttons = Renderer.html(LookupResult(entries: Array(repeating: entry, count: states.count), matchLength: 1), anki: states)
         for (i, state) in states.enumerated() {
             let button = Renderer.ankiButton(state, entry: i)
-            let canCapture = if case .added(_, _, let screenshot) = state { screenshot != .saving } else { false }
+            let canCapture = if case .added = state { true } else { false }
             if button.contains("yomicchi://anki/screenshot?entry=\(i)") != canCapture {
                 failures.append("wrong screenshot action for \(state)")
             }
             if !button.contains("id=\"anki-\(i)\"") { failures.append("no id=\"anki-\(i)\" in \(button)") }
             if !buttons.contains(button) { failures.append("page lacks \(button)") }
         }
-        failures += ["role=\"status\">Screenshot saved to Picture<", "role=\"status\">&lt;closed&gt;<"]
-            .filter { !buttons.contains($0) }.map { "missing \($0)" }
+        let failed = Renderer.toast(.failure(AnkiConnectError("<closed>")))
+        if !failed.contains("failed") || !failed.contains(">&lt;closed&gt;<") {
+            failures.append("wrong toast: \(failed)")
+        }
         let again = Renderer.ankiButton(.added(noteIDs: [], duplicate: .new), entry: 3)
         if !Renderer.ankiButton(.added(noteIDs: [], duplicate: .overwrite), entry: 4).contains("href=\"yomicchi://anki/write?entry=4\" title=\"Update the note in Anki\">↻<") {
             failures.append("a duplicate to overwrite lacks ↻")

@@ -21,8 +21,10 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
 EOF
 "$bin/yomi" import "$tmp/dict.zip" --db "$tmp/home/Library/Application Support/Yomicchi/dictionaries.sqlite"
 "$root/tools/mock-ankiconnect.py" 8768 --log "$tmp/mock.jsonl" --delay addNote=2 --delay guiBrowse=2 &
-mock=$!
-trap 'kill $mock; wait $mock 2>/dev/null || :; rm -rf "$tmp"' EXIT
+mocks=$!
+"$root/tools/mock-ankiconnect.py" 8769 --log "$tmp/ignoring.jsonl" --ignore updateNoteFields &
+mocks="$mocks $!"
+trap 'kill $mocks; wait $mocks 2>/dev/null || :; rm -rf "$tmp"' EXIT
 sleep 1
 "$bin/yomi" anki-defaults --server http://127.0.0.1:8768 --deck Default --model Basic > "$tmp/anki.json"
 CFFIXED_USER_HOME="$tmp/home" "$bin/Yomicchi" --ocr "$root/Tests/taberu.png" 52 60 --lookup --anki-add --anki-view \
@@ -77,6 +79,11 @@ log = [json.loads(line) for line in open(sys.argv[1])]
 fields = [e for e in log if e.get("action") == "updateNoteFields"][-1]["params"]["note"]["fields"]
 assert list(fields) == ["Back"] and '<img src="yomicchi_screenshot_' in fields["Back"], fields
 PY
+# An update that Anki ignores is a failure. The first run adds the note and the second one updates it.
+sed 's/:8768/:8769/' "$tmp/overwrite.json" > "$tmp/ignoring.json"
+anki_again "$tmp/ignoring.json"
+anki_again "$tmp/ignoring.json"
+grep -q '^anki: add failed: Anki did not save the change' "$tmp/again.txt"
 # The answers came from this mock, not from another server on the port.
 grep -q '"action": "guiBrowse"' "$tmp/mock.jsonl"
 

@@ -19,9 +19,9 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
         switch state {
         case .add: "＋"
         case .adding: "…"
-        case .added(_, .prevent, _): "✓"
-        case .added(_, .new, _): "✓＋"
-        case .added(_, .overwrite, _): "✓↻"
+        case .added(_, .prevent): "✓"
+        case .added(_, .new): "✓＋"
+        case .added(_, .overwrite): "✓↻"
         case .error(let message): "error(\(message))"
         }
     }.joined(separator: " ")
@@ -176,6 +176,10 @@ private func selfTestAnkiAdds() {
     precondition(nil == startWrite("k1", at: 1, states: states.map { _ in .add }, adding: &adding), "a second add of k1 started")
     precondition(startWrite("k5", at: 0, states: [.added(noteIDs: [], duplicate: .new)], adding: &adding) == .new, "＋ beside ✓ did not add again")
     precondition(startWrite("k7", at: 0, states: [.added(noteIDs: [], duplicate: .overwrite)], adding: &adding) == .overwrite, "↻ did not overwrite")
+    let deck = "Japanese::Mining Deck"
+    precondition(Mining.message(.prevent, term: "猫", deck: deck) == "Added 猫 to Mining Deck", "wrong message for ＋")
+    precondition(Mining.message(.new, term: "猫", deck: "Mining") == "Added another 猫 note to Mining",
+                 "wrong message for ＋ beside ✓")
     precondition(nil == startWrite("k6", at: 0, states: [.added(noteIDs: [])], adding: &adding), "✓ alone started an add")
     // The add ends: only page B's k1 spinners get the result.
     let done = matchingEntries("k1", keys: keys, states: states, showing: .adding)

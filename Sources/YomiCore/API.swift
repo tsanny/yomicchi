@@ -160,17 +160,8 @@ public enum AnkiButtonState: Sendable, Equatable {
     /// A write to Anki is running. The button shows a spinner and takes no clicks.
     case adding
     /// `duplicate` sets the button beside ✓: none for prevent, ＋ for new, ↻ for overwrite.
-    case added(noteIDs: [Int], duplicate: DuplicateBehavior = .prevent, screenshot: ScreenshotState = .ready)
+    case added(noteIDs: [Int], duplicate: DuplicateBehavior = .prevent)
     case error(String)
-}
-
-/// The camera button of a note in Anki.
-public enum ScreenshotState: Sendable, Equatable {
-    case ready
-    case saving
-    /// `fields` names the note fields that got the image.
-    case saved(fields: String)
-    case failed(String)
 }
 
 /// Turns lookup results into a self-contained HTML page for the popup. No JavaScript.
@@ -184,5 +175,7 @@ public enum Renderer {
     }
     /// The Anki button that `html(_:anki:noAudio:)` puts in the page, with id="anki-N", so the popup can swap one in place.
     public static func ankiButton(_ state: AnkiButtonState, entry: Int) -> String { buttonHTML(state, entry: entry) }
+    /// A message at the bottom of the popup that fades out: what Anki saved, or what went wrong.
+    public static func toast(_ outcome: Result<String, any Error>) -> String { toastHTML(outcome) }
     public static func html(message: String) -> String { page("<div class=\"msg\">\(escape(message))</div>") }
 }

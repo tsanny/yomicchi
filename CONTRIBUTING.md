@@ -129,6 +129,8 @@ tools/mock-ankiconnect.py 8766 --log /tmp/mock.jsonl &
 
 The mock also serves a custom JSON audio source at `http://127.0.0.1:8766/audio?term={term}&reading={reading}`.
 
+To test an update that Anki ignores, add `--ignore updateNoteFields` to the mock.
+
 To test with a slow Anki, add `--delay <action>=<seconds>` to the mock, once for each action. For example, `--delay guiBrowse=3` makes **✓** wait 3 seconds for Anki's browser.
 
 ## Compare with Yomitan
