@@ -145,18 +145,17 @@ final class Scanner {
         if let id = window?.bundleID, pausedApps.contains(id) { return nil }
         guard let id = displayID(at: p) else { return nil }
         do {
-            var captured: CGImage?
+            var area = CGRect.null, read: CGImage?
             let bounds = CGDisplayBounds(id)
             let hit = try await metrics.measure(\.scan) {
-                try await scan(at: p, within: bounds, sizes: metrics?.sizes ?? CropSizes(),
-                               capture: { attempt, region in
-                    await metrics?.outline(attempt, region: region)
-                    let image = try await metrics.measure(\.capture) { try await capturer.capture(region, display: id) }
-                    captured = image
-                    return image
+                try await scan(at: p, within: bounds, sizes: metrics?.sizes ?? CropSizes(), capture: { region in
+                    area = region
+                    return try await metrics.measure(\.capture) { try await capturer.capture(region, display: id) }
                 }, recognize: { attempt, image, region in
+                    await metrics?.outline(attempt, region: area)
+                    read = image
                     let lines = try await metrics.measure(\.recognition) {
-                        try await attempt.recognize(image, region, within: bounds)
+                        try await attempt.recognize(image, region, at: p, within: bounds)
                     }
                     metrics?.lines = lines
                     return lines
@@ -169,7 +168,7 @@ final class Scanner {
                 return PopupContent(html: Renderer.html(message: noDictionaryMessage), anchor: hit.highlight(1))
             }
             guard result.matchLength > 0 else { return nil }
-            let context = ScanContext(line: hit.line.text, index: hit.index, image: captured,
+            let context = ScanContext(line: hit.line.text, index: hit.index, image: read,
                                       documentTitle: window?.documentTitle ?? "")
             return PopupContent(html: Renderer.html(result), anchor: hit.highlight(result.matchLength),
                                 result: result, query: hit.lookupText, scan: context)

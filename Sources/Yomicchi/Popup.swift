@@ -200,10 +200,10 @@ final class Popup: NSObject, WKNavigationDelegate {
         let center = NSPoint(x: anchor.midX, y: anchor.midY)
         let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.screens[0]
         panel.setFrame(popupFrame(below: anchor, in: screen.visibleFrame), display: false)
-        load(content.page)
         panel.orderFrontRegardless()
         escape?.isActive = true
         if !samePage {
+            load(content.html)
             fillAnkiButtons()
             if Popup.autoPlay { playAudio(entry: 0) }
         }

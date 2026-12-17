@@ -24,9 +24,14 @@ enum ScanAttempt: String, CaseIterable {
     case horizontal, vertical
 
     /// Reads `image`, the pixels of `region` on the display (or image) `bounds`.
-    func recognize(_ image: CGImage, _ region: CGRect, within bounds: CGRect) async throws -> [OCRLine] {
-        let read = self == .horizontal ? recognizeHorizontal : recognizeVertical
-        return try await read(image, region).map { whole($0, in: region, within: bounds) }
+    /// With `p`, the vertical pass reads only the column at `p`.
+    func recognize(_ image: CGImage, _ region: CGRect, at p: CGPoint? = nil,
+                   within bounds: CGRect) async throws -> [OCRLine] {
+        let lines = switch self {
+        case .horizontal: try await recognizeHorizontal(image, region)
+        case .vertical: try await recognizeVertical(image, region, at: p)
+        }
+        return lines.map { whole($0, in: region, within: bounds) }
     }
 
     /// `line` without the characters at its ends that an edge of `region` may cut, which the OCR misreads.
@@ -41,6 +46,11 @@ enum ScanAttempt: String, CaseIterable {
         return OCRLine(text: String(kept.map(\.0)), charRects: kept.map(\.1))
     }
 
+    /// What one scan captures: the areas of both passes, so the vertical pass needs no second capture.
+    static func captureArea(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes()) -> CGRect {
+        allCases.map { $0.region(at: p, within: bounds, sizes: sizes) }.reduce(.null) { $0.union($1) }
+    }
+
     func region(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes()) -> CGRect {
         let (size, pointer) = switch self {
         case .horizontal: (sizes.horizontal, CGPoint(x: 250.0 / 800, y: 0.5))
@@ -53,7 +63,7 @@ enum ScanAttempt: String, CaseIterable {
 }
 
 // Scanner geometry is CG global: points, origin at the top-left of the primary display, y down.
-// These three functions are the only conversions in or out of it.
+// These functions are the only conversions in or out of it.
 
 /// Maps a Vision normalized box (origin bottom-left) into capture rect `r`.
 func globalRect(_ b: CGRect, in r: CGRect) -> CGRect {
@@ -72,6 +82,15 @@ func cocoaRect(fromCG r: CGRect) -> CGRect { CGRect(x: r.minX, y: primaryHeight 
 /// A CG global rect for a Cocoa screen rect. The flip is its own inverse.
 func cgRect(fromCocoa r: CGRect) -> CGRect { cocoaRect(fromCG: r) }
 
+extension CGImage {
+    /// The pixels of `part`, where this image shows `area`.
+    func cropping(to part: CGRect, of area: CGRect) -> CGImage? {
+        let scale = CGFloat(width) / area.width
+        return cropping(to: part.offsetBy(dx: -area.minX, dy: -area.minY)
+            .applying(CGAffineTransform(scaleX: scale, y: scale)))
+    }
+}
+
 /// A character Vision gives no box for gets `.null`, so indices stay aligned with `text`.
 private func ocrLine(_ text: String, in r: CGRect, box: (Range<String.Index>) -> CGRect?) -> OCRLine {
     OCRLine(text: text, charRects: text.indices.map { i in
@@ -80,6 +99,7 @@ private func ocrLine(_ text: String, in r: CGRect, box: (Range<String.Index>) ->
 }
 
 /// Horizontal Japanese. `.fast` returns nothing for Japanese, and vertical text returns nothing here.
+/// Do not crop to one line to save time: a row across vertical columns then reads as junk.
 func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] {
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = .accurate
@@ -91,14 +111,31 @@ func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine
     }
 }
 
-/// Vertical Japanese columns. Slower, so it runs only when the horizontal pass reads no text.
-func recognizeVertical(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine] {
+/// Vertical Japanese columns. It also reads horizontal text, so it runs only when the horizontal pass reads none.
+func recognizeVertical(_ image: CGImage, _ r: CGRect, at p: CGPoint?) async throws -> [OCRLine] {
+    let column = p.map { columnArea(at: $0, in: image, r) } ?? r
+    guard let image = image.cropping(to: column, of: r) else { return [] }
     var req = RecognizeTextRequest()
     req.recognitionLanguages = [Locale.Language(identifier: "ja-JP")]
     req.usesLanguageCorrection = false
     return try await req.perform(on: image).compactMap { obs in
-        obs.topCandidates(1).first.map { c in ocrLine(c.string, in: r) { c.boundingBox(for: $0)?.boundingBox.cgRect } }
+        obs.topCandidates(1).first.map { c in
+            ocrLine(c.string, in: column) { c.boundingBox(for: $0)?.boundingBox.cgRect }
+        }
     }
+}
+
+/// The part of `r` with the column at `p`, or all of `r` when the detector finds none there.
+/// Reading takes time for every column, and the detector takes about 10 ms for all of them.
+private func columnArea(at p: CGPoint, in image: CGImage, _ r: CGRect) -> CGRect {
+    let req = VNDetectTextRectanglesRequest()
+    // The detector finds only horizontal text, so it gets the image turned. The top of a box is then its right side.
+    try? VNImageRequestHandler(cgImage: image, orientation: .right).perform([req])
+    let column = (req.results ?? []).map(\.boundingBox)
+        .map { globalRect(CGRect(x: 1 - $0.maxY, y: 0, width: $0.height, height: 1), in: r) }
+        .filter { $0.contains(p) }.reduce(CGRect.null) { $0.union($1) }
+    guard !column.isNull else { return r }
+    return column.insetBy(dx: -column.width / 4, dy: 0).integral.intersection(r)
 }
 
 /// The first recognition loads the model (about 860 ms), so run one at launch. A blank image is enough.
@@ -109,7 +146,7 @@ func warmUpOCR() async {
     ctx?.setFillColor(gray: 1, alpha: 1)
     ctx?.fill(size)
     guard let image = ctx?.makeImage() else { return }
-    for attempt in ScanAttempt.allCases { _ = try? await attempt.recognize(image, size, within: size) }
+    for attempt in ScanAttempt.allCases { _ = try? await attempt.recognize(image, size, at: .zero, within: size) }
 }
 
 /// The character under the cursor, in its line.
@@ -140,14 +177,17 @@ func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
 /// Stops at the first attempt that reads any text, hit or not.
 /// Horizontal text with no hit means the pointer is in a gap, and the vertical pass would find nothing there.
 /// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
+/// The passes do not run at the same time: that made horizontal text 14 to 22% slower.
 // ponytail: a horizontal caption next to vertical text (manga) hides the vertical text. Fall through when no line is near `p` if that bites.
 func scan(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes(),
-          capture: (ScanAttempt, CGRect) async throws -> CGImage,
+          capture: (CGRect) async throws -> CGImage,
           recognize: (ScanAttempt, CGImage, CGRect) async throws -> [OCRLine]) async throws -> ScanHit? {
+    let area = ScanAttempt.captureArea(at: p, within: bounds, sizes: sizes)
+    let image = try await capture(area)
     for attempt in ScanAttempt.allCases {
         let region = attempt.region(at: p, within: bounds, sizes: sizes)
-        guard !region.isEmpty else { continue }
-        let lines = try await recognize(attempt, try await capture(attempt, region), region)
+        guard let image = image.cropping(to: region, of: area) else { continue }
+        let lines = try await recognize(attempt, image, region)
         if !lines.isEmpty { return hitTest(lines, at: p) }
     }
     return nil

@@ -179,7 +179,7 @@ final class DeveloperMode: ObservableObject {
     func request(at p: CGPoint) -> ScanMetrics? {
         guard enabled, let id = displayID(at: p) else { return nil }
         let metrics = ScanMetrics(started: .sample(), sizes: sizes, overlay: overlay)
-        overlay.begin(metrics, region: ScanAttempt.horizontal.region(at: p, within: CGDisplayBounds(id), sizes: sizes))
+        overlay.begin(metrics, region: ScanAttempt.captureArea(at: p, within: CGDisplayBounds(id), sizes: sizes))
         return metrics
     }
 

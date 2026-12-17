@@ -18,6 +18,10 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Changed
 
 - When **＋**, **↻** or **✓** fails, a message says why and you can click again. Before, **!** replaced the buttons.
+- Lookups of vertical text are faster. Yomicchi reads only the column under the pointer, and it takes one screen
+  capture for each scan instead of a second one for vertical text. That capture is larger than before: 800 × 700 points
+  by default, not 800 × 100.
+- The popup opens sooner after each scan, because its page is built once and not twice.
 
 ### Fixed
 
