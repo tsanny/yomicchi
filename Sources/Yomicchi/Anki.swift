@@ -66,7 +66,7 @@ enum Mining {
         guard settings.isConfigured, !result.entries.isEmpty, let anki = try? AnkiConnect(settings) else { return nil }
         let notes = result.entries.map { keyNote($0, query: query, scan: scan, settings: settings) }
         return try? anki.canAddNotes(notes).map {
-            guard case .added(let ids, _, _) = $0 else { return $0 }
+            guard case .added(let ids, _) = $0 else { return $0 }
             return .added(noteIDs: ids, duplicate: settings.duplicateBehavior)
         }
     }
@@ -85,13 +85,23 @@ enum Mining {
         }
     }
 
+    /// What the popup says after `write`. An overwritten note can be in any deck, so that message names none.
+    static func message(_ duplicate: DuplicateBehavior, term: String, deck: String) -> String {
+        let deck = deck.components(separatedBy: "::").last ?? deck
+        return switch duplicate {
+        case .prevent: "Added \(term) to \(deck)"
+        case .new: "Added another \(term) note to \(deck)"
+        case .overwrite: "Updated the \(term) note"
+        }
+    }
+
     /// Merges `entry` into the first note it duplicates, as Yomitan's overwrite does. Returns that note's id.
     private static func overwrite(_ entry: TermEntry, query: String, scan: ScanContext?, settings: AnkiSettings, translator: Translator?,
                                   anki: AnkiConnect) throws -> Int {
         // Found before the media is stored, so a missing note leaves no files in Anki.
         let existing = try anki.duplicateNote(of: keyNote(entry, query: query, scan: scan, settings: settings))
         let note = try note(entry, query: query, scan: scan, settings: settings, translator: translator, anki: anki)
-        try anki.updateNoteFields(id: existing.id, fields: settings.overwrittenFields(note, existing: existing.fields))
+        try anki.updateNoteFields(of: existing, to: settings.overwrittenFields(note, existing: existing.fields))
         return existing.id
     }
 
@@ -120,16 +130,11 @@ enum Mining {
         let note = try id.map(anki.noteInfo)
             ?? anki.duplicateNote(of: keyNote(entry, query: query, scan: scan, settings: settings))
         // Checked before the image is stored, so a missing field leaves no file in Anki.
-        let old = try note.screenshotValues(settings.screenshotFields)
+        let fields = try note.screenshotValues(settings.screenshotFields)
         let file = try anki.storeScreenshot(png)
-        try anki.updateNoteFields(id: note.id, fields: old.mapValues {
+        try anki.updateNoteFields(of: note, to: fields.mapValues {
             $0.contains(file) ? $0 : $0 + AnkiMarkers.screenshotHTML(file)
         })
-        // AnkiConnect can report success but change nothing while the note is open in Anki's browser.
-        let saved = try anki.noteInfo(id: note.id).fields
-        guard old.keys.allSatisfy({ saved[$0]?.contains(file) == true }) else {
-            throw AnkiConnectError("Anki did not save the screenshot. Close the note in Anki's browser and try again.")
-        }
     }
 
     /// Opens the entry's existing notes in Anki's browser.

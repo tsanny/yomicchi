@@ -7,7 +7,16 @@ This file lists the notable changes in each release of Yomicchi. The format foll
 ### Added
 
 - A camera button beside a word already in Anki captures the entire screen, a window, or a portion of the screen.
-  Yomicchi adds the image to the note fields that use `{screenshot}`, and shows whether Anki saved it.
+  Yomicchi adds the image to the note fields that use `{screenshot}`.
+- After **＋**, **↻** or the camera, a message in the popup says what Anki saved, such as the deck of a new note.
+
+### Changed
+
+- When **＋**, **↻** or **✓** fails, a message says why and you can click again. Before, **!** replaced the buttons.
+
+### Fixed
+
+- **↻** reports an error when Anki ignores the update, as it can while the note is open in Anki's browser.
 
 ## [0.3.0] - 2026-12-14
 

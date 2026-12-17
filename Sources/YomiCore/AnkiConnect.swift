@@ -197,8 +197,15 @@ public struct AnkiConnect: Sendable {
         return AnkiNoteInfo(id: id, fields: fields.compactMapValues { $0["value"] as? String })
     }
 
-    public func updateNoteFields(id: Int, fields: [String: String]) throws {
-        _ = try call("updateNoteFields", ["note": ["id": id, "fields": fields] as [String: Any]], timeout: max(timeout, 5))
+    /// AnkiConnect can report success but change nothing while the note is open in Anki's browser, so read it back.
+    public func updateNoteFields(of note: AnkiNoteInfo, to fields: [String: String]) throws {
+        let params: [String: Any] = ["note": ["id": note.id, "fields": fields] as [String: Any]]
+        _ = try call("updateNoteFields", params, timeout: max(timeout, 5))
+        // Anki skips a field that the note does not have.
+        let changes = fields.contains { note.fields[$0.key, default: $0.value] != $0.value }
+        guard try !changes || noteInfo(id: note.id).fields != note.fields else {
+            throw AnkiConnectError("Anki did not save the change. Close the note in Anki's browser and try again.")
+        }
     }
 
     /// Stores `data` in Anki's media folder. Returns the stored file name.

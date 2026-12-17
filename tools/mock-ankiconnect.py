@@ -2,6 +2,7 @@
 """A stand-in for AnkiConnect, for tests that must not touch a real collection.
 
 Usage: tools/mock-ankiconnect.py <port> [--log requests.jsonl] [--api-key KEY] [--delay ACTION=SECONDS]...
+       [--ignore ACTION]...
 
 POST / takes {action, version, params, key?} and returns {result, error}, like AnkiConnect 6:
 version, deckNames, modelNames, modelFieldNames, canAddNotes, canAddNotesWithErrorDetail, addNote,
@@ -9,6 +10,7 @@ storeMediaFile, findNotes, notesInfo, updateNoteFields, guiBrowse, multi. Notes 
 field's value was added before. GET /audio?term=&reading= returns a Yomitan audioSourceList, and
 GET /audio/<name>.mp3 a small audio file. Every request is appended to the log as one JSON line.
 --delay makes an action wait before it answers, like a real Anki with a large collection.
+--ignore makes an action report success without doing anything, like updateNoteFields on a note open in the browser.
 It refuses port 8765, where a real AnkiConnect listens.
 """
 import argparse
@@ -36,6 +38,7 @@ args.add_argument("port", type=int)
 args.add_argument("--log", default="mock-ankiconnect.jsonl")
 args.add_argument("--api-key", default="")
 args.add_argument("--delay", action="append", default=[], metavar="ACTION=SECONDS")
+args.add_argument("--ignore", action="append", default=[], metavar="ACTION")
 opts = args.parse_args()
 if opts.port == 8765:
     raise SystemExit("refusing port 8765: that is where a real AnkiConnect listens")
@@ -185,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         time.sleep(delays.get(request.get("action"), 0))
         try:
             with lock:
-                result = run(request.get("action"), params)
+                result = None if request.get("action") in opts.ignore else run(request.get("action"), params)
             self.reply(200, {"result": result, "error": None})
         except AnkiError as e:
             self.reply(200, {"result": None, "error": str(e)})

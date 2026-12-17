@@ -147,7 +147,12 @@ The popup shows these Anki buttons.
 - **＋** adds the entry as a note.
 - **✓** shows that the note is already in Anki. Click it to open the note in the Anki browser.
 - The camera adds a screenshot to a note that already has a **✓**.
-- **!** shows an error. Hold the pointer on it to see the message.
+- **!** shows why Yomicchi cannot add the entry. Hold the pointer on it to see the message.
+
+After **＋**, **↻** or the camera, a message at the bottom of the popup says what was saved, such as
+**Added 食べる to Mining Deck**. If a button fails, the message says why, and you can click the button again.
+If you closed the popup before it failed, an alert shows the message.
+Anki may not save a change to a note that is open in its browser, so close the note there first.
 
 If the popup shows no buttons, Anki is not open or the settings are not complete.
 
@@ -158,8 +163,6 @@ To attach a screenshot, follow these steps.
 2. Look up a word that has **✓** and click the camera.
 3. Choose **Capture Entire Screen**, **Capture Selected Window**, or **Capture Selected Portion**.
    Press **Escape** to cancel.
-4. The popup shows **Screenshot saved to** and the field name. If it shows an error, click the camera to try again.
-   Anki may not save the image while the note is open in its browser, so close the note there first.
 
 Yomicchi appends the image to each field with `{screenshot}` and keeps existing text and images.
 If you just added the note, the screenshot goes to that note. Otherwise, it goes to the first matching note.
