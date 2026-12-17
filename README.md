@@ -105,13 +105,22 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 
 ## How it works and why it needs Screen Recording
 
-**Yomicchi does not record your screen, does not save screenshots, and sends nothing to the internet on its own, except a version check that you can turn off.**
+**Yomicchi does not record your screen and saves a screenshot only when you ask it to.
+It sends nothing to the internet on its own, except a version check that you can turn off.**
 
 Yomicchi must see the pixels under the pointer to read them, and macOS gives that access only through the Screen Recording permission. These are the exact limits. You can check each one in [`Scanner.swift`](Sources/Yomicchi/Scanner.swift), [`OCR.swift`](Sources/Yomicchi/OCR.swift), and [`Capture.swift`](Sources/Yomicchi/Capture.swift).
 
-- **When it looks.** Only while you hold the scan key by itself, with no mouse button down: once when you press the key, unless you typed in the last second, and again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing. When the key is up, Yomicchi captures nothing.
+- **When it scans.** Hold the scan key by itself with no mouse button down.
+  Yomicchi scans once when you press the key, unless you typed in the last second.
+  It scans again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing.
+  When the key is up, Yomicchi captures nothing unless you click the camera button.
 - **What it captures.** One still image of a small area around the pointer. First it takes an 800 × 100 point strip. Only if the strip has no text at all, it takes a 240 × 700 point column for vertical text. It uses the ScreenCaptureKit call for one image (`SCScreenshotManager.captureImage`), not a video stream. The pointer and Yomicchi's own popup are left out of the image.
-- **What happens to the image.** Apple's Vision framework reads the text on your Mac. The image stays in memory for the current popup, and Yomicchi never writes it to disk. The image leaves Yomicchi only if you click **＋** and your Anki template uses `{screenshot}`. The default Lapis setup does not. Then the image goes to Anki through AnkiConnect, which runs on your Mac.
+- **Scan images.** Apple's Vision framework reads the text on your Mac.
+  The scan stays in memory for the current popup. If your template includes `{screenshot}`, adding or updating a note
+  can send the scan to your configured AnkiConnect server. The default Lapis templates omit this marker.
+- **Camera button.** It takes one still image and never records video. An image of the entire screen stays in memory.
+  For a window or a portion, macOS writes the image to a private temporary folder, which Yomicchi reads and deletes.
+  Then the image goes to your configured AnkiConnect server. If you press **Escape**, nothing is saved or sent.
 - **Window titles.** When it scans, Yomicchi reads the title of the window under the pointer. It uses the title only for `{document-title}` in an Anki note when you click **＋**. The default Lapis setup puts it in the **MiscInfo** field. It also reads which app owns that window, to pause in browsers with Yomitan.
 - **Browser profiles.** To find Yomitan, Yomicchi lists the profile folders of each browser and checks whether Yomitan's extension folder or file is in them. It reads nothing in those folders.
 - **Network.** Yomicchi connects only to GitHub for the update check and when you click **Download** in **Dictionaries…**, to your audio sources, and to addresses in your Anki settings. When Anki is set up, Yomicchi asks AnkiConnect (`http://127.0.0.1:8765` by default) after each lookup whether to show **＋** or **✓**, and it calls AnkiConnect when you click them. It sends a word to your audio sources only when you click **🔊**, when **Play Audio Automatically** is on, or when you add a note whose template uses `{audio}`. By default, it asks JapanesePod101 (`assets.languagepod101.com`, the word and its reading), then the LanguagePod101 dictionary (`www.japanesepod101.com`, the word), then Jisho (`jisho.org`, the word), and stops at the first source that has audio. A custom JSON source gets the word and its reading. Yomicchi then downloads the audio file from the address that the source gives, for example `cdn.innovativelanguage.com`, `d1pra95f92lrn3.cloudfront.net`, or `d1vjc5dkcd3yh2.cloudfront.net`. To ask only the sources in your list, turn off **Also try JapanesePod101, LanguagePod101 and Jisho** in **Anki Settings… > Audio**. To check for updates, it asks GitHub for the latest release version (`https://api.github.com/repos/tsanny/yomicchi/releases/latest`) about 10 seconds after it starts and then once a day. The request has no personal data, and its user agent is `Yomicchi/<version>`. [Update Yomicchi](#update-yomicchi) shows how to turn it off. There are no analytics and no telemetry. A dictionary import reads a local zip file. The popup page cannot load anything from the network, because its Content Security Policy is `default-src 'none'`.
@@ -133,22 +142,37 @@ Yomicchi adds notes through the [AnkiConnect](https://ankiweb.net/shared/info/20
 
 To copy your Yomitan setup instead, click **Import Yomitan Settings…**, and select a Yomitan settings export (in Yomitan, **Settings > Backup > Export Settings**). Yomicchi takes the deck, note type, field templates, tags, duplicate scope, audio settings, and compact tags setting of the current profile. Of the audio sources, it keeps JapanesePod101, LanguagePod101, Jisho, and custom JSON.
 
-Each entry in the popup has a button:
+The popup shows these Anki buttons.
 
 - **＋** adds the entry as a note.
 - **✓** shows that the note is already in Anki. Click it to open the note in the Anki browser.
+- The camera adds a screenshot to a note that already has a **✓**.
 - **!** shows an error. Hold the pointer on it to see the message.
 
 If the popup shows no buttons, Anki is not open or the settings are not complete.
 
-A note gets this data from the scan:
+To attach a screenshot, follow these steps.
+
+1. In **Anki Settings…** under **Fields**, enter `{screenshot}` in your image field, such as **Picture** in Lapis.
+   Click **Save**. This marker also includes the scan image when you add a word with **＋**.
+2. Look up a word that has **✓** and click the camera.
+3. Choose **Capture Entire Screen**, **Capture Selected Window**, or **Capture Selected Portion**.
+   Press **Escape** to cancel.
+4. The popup shows **Screenshot saved to** and the field name. If it shows an error, click the camera to try again.
+   Anki may not save the image while the note is open in its browser, so close the note there first.
+
+Yomicchi appends the image to each field with `{screenshot}` and keeps existing text and images.
+If you just added the note, the screenshot goes to that note. Otherwise, it goes to the first matching note.
+
+When you add a word, Yomicchi uses the following data from the scan.
 
 - **Sentence.** The OCR line, cut at 。, ！, and ？ around the word. Yomicchi reads one line at a time, so a sentence that continues on the next line stops at the end of the line.
 - **Screenshot.** The screen area that Yomicchi read.
 - **Document title.** The title of the window under the pointer.
 - **Audio.** The same audio that **🔊** plays. Yomicchi tries the sources in **Audio** in order and takes the first audio it finds. A source is `jpod101`, `language-pod-101`, `jisho`, or a custom JSON URL, for example `http://localhost:8770/?term={term}&reading={reading}`. With no sources, it uses JapanesePod101. When **Also try JapanesePod101, LanguagePod101 and Jisho** is on, Yomicchi then tries those of the three that are not in your list, in that order. This is Yomitan's **Enable Default Audio Sources**, and it is on by default.
 
-A popup that you opened from a word link has no scan. Its sentence is the word, and it has no screenshot.
+A popup opened from a word link uses the word as its sentence and has no scan image.
+You can still use the camera once the word is in Anki.
 
 ### Field templates
 

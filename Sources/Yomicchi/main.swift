@@ -19,9 +19,9 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
         switch state {
         case .add: "＋"
         case .adding: "…"
-        case .added(_, .prevent): "✓"
-        case .added(_, .new): "✓＋"
-        case .added(_, .overwrite): "✓↻"
+        case .added(_, .prevent, _): "✓"
+        case .added(_, .new, _): "✓＋"
+        case .added(_, .overwrite, _): "✓↻"
         case .error(let message): "error(\(message))"
         }
     }.joined(separator: " ")
@@ -31,6 +31,7 @@ private func describe(_ states: [AnkiButtonState]?) -> String {
 /// runs the scan attempts on an image file. Image pixel space stands in for a capture rect at origin 0,0 and scale 1.
 /// `--anki-states` only prints the button states (read-only). `--anki-add` adds the top entry the way the popup's ＋ does, with the hit's crop as the screenshot.
 /// `--anki-view` then opens it the way ✓ does.
+/// `--anki-screenshot` adds the image file to the note the way the camera does.
 private func runOCRCommand(_ args: [String]) async {
     var flags = Set<String>(), values: [String: String] = [:], rest: [String] = []
     var it = args.makeIterator()
@@ -107,6 +108,16 @@ private func runOCRCommand(_ args: [String]) async {
                 print("anki: opened \(entry.term) in the browser")
             } catch {
                 print("anki: view failed: \(error.localizedDescription)")
+            }
+        }
+        if flags.contains("--anki-screenshot") {
+            do {
+                let png = try Data(contentsOf: URL(fileURLWithPath: path))
+                let key = Mining.noteKey(entry, query: hit.lookupText, scan: scanContext, settings: settings)
+                try Mining.attachScreenshot(png, id: nil, key: key, settings: settings)
+                print("anki: added a screenshot to \(entry.term)")
+            } catch {
+                print("anki: screenshot failed: \(error.localizedDescription)")
             }
         }
         let after = Mining.states(result, query: hit.lookupText, scan: scanContext, settings: settings)

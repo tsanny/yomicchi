@@ -75,6 +75,7 @@ final class Scanner {
     }
 
     private func tick() {
+        guard !popup.takingScreenshot else { return }
         let mouse = NSEvent.mouseLocation
         let p = cgPoint(fromCocoa: mouse)
         let pressed = NSEvent.pressedMouseButtons != 0
@@ -122,6 +123,10 @@ final class Scanner {
             let (content, destination): (PopupContent?, Popup?) = switch target {
             case .screen(let p): (await content(at: p, pausedApps: pausedApps), popup)
             case .page(let host, let p): (await host.scanPage(at: p), host.childForShowing())
+            }
+            guard !popup.takingScreenshot else {
+                state = .idle
+                return
             }
             // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
             if lastKeyDown <= pressedAt, let destination {

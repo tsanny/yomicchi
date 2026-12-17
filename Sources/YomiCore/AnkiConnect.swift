@@ -58,7 +58,9 @@ extension AnkiSettings {
                         tags: tags, duplicateScope: duplicateScope)
     }
 
-    public var usesScreenshot: Bool { fields.contains { AnkiMarkers.markers(in: $0.template).contains("screenshot") } }
+    public var screenshotFields: Set<String> {
+        Set(fields.filter { AnkiMarkers.markers(in: $0.template).contains("screenshot") }.map(\.name))
+    }
     public var usesAudio: Bool { fields.contains { AnkiMarkers.markers(in: $0.template).contains("audio") } }
 }
 
@@ -66,6 +68,16 @@ extension AnkiSettings {
 public struct AnkiNoteInfo: Sendable {
     public let id: Int
     public let fields: [String: String]
+
+    /// The note may have changed since the popup opened. Check the current fields before uploading.
+    public func appendingScreenshot(to names: Set<String>, store: () throws -> String) throws -> [String: String] {
+        let targets = fields.filter { names.contains($0.key) }
+        guard !targets.isEmpty, targets.count == names.count else {
+            throw AnkiConnectError("Check the {screenshot} fields in Anki Settings.")
+        }
+        let image = AnkiMarkers.screenshotHTML(try store())
+        return targets.mapValues { $0.contains(image) ? $0 : $0 + image }
+    }
 }
 
 /// Final so the URLSession callback can fill it from another thread while the caller waits.
@@ -173,9 +185,9 @@ public struct AnkiConnect: Sendable {
         }
     }
 
-    /// The first note in Anki that `note` duplicates, as Yomitan's overwrite picks it.
-    public func duplicateNote(of note: AnkiNote) throws -> AnkiNoteInfo {
-        guard let id = try findNotes(note.duplicateQuery).first else { throw AnkiConnectError("The note is no longer in Anki") }
+    /// Prefer the note just added. Otherwise use the first duplicate, as Yomitan's overwrite does.
+    public func existingNote(id: Int? = nil, matching query: String) throws -> AnkiNoteInfo {
+        guard let id = try id ?? findNotes(query).first else { throw AnkiConnectError("The note is no longer in Anki") }
         guard let info = try call("notesInfo", ["notes": [id]], as: [[String: Any]].self).first,
               let fields = info["fields"] as? [String: [String: Any]]
         else { throw AnkiConnectError("AnkiConnect sent an unexpected result for notesInfo") }
@@ -189,6 +201,10 @@ public struct AnkiConnect: Sendable {
     /// Stores `data` in Anki's media folder. Returns the stored file name.
     public func storeMediaFile(filename: String, data: Data) throws -> String {
         try call("storeMediaFile", ["filename": filename, "data": data.base64EncodedString()], as: String.self, timeout: max(timeout, 5))
+    }
+
+    public func storeScreenshot(_ png: Data) throws -> String {
+        try storeMediaFile(filename: Self.mediaFileName("screenshot", bytes: png, ext: "png"), data: png)
     }
 
     /// Stores the word's audio from `sources` (see AudioSource.firstClip). nil when no source has audio.

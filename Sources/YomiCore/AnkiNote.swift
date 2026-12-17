@@ -109,9 +109,13 @@ public enum AnkiMarkers {
         "document-title": { hbs($0.documentTitle) },
         "search-query": { hbs($0.searchQuery).replacingOccurrences(of: "\n", with: "<br>") },
         "popup-selection-text": { _ in "" },
-        "screenshot": { c in c.screenshotFile.map { "<img src=\"\(hbs($0))\" />" } ?? "" },
+        "screenshot": { $0.screenshotFile.map(screenshotHTML) ?? "" },
         "audio": { c in c.audioFile.map { "[sound:\(hbs($0))]" } ?? "" },
     ]
+
+    static func screenshotHTML(_ filename: String) -> String {
+        "<img src=\"\(hbs(filename))\" />"
+    }
 
     private static let singleGlossaryPrefix = "single-glossary-"
 
