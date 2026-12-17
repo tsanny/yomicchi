@@ -69,14 +69,13 @@ public struct AnkiNoteInfo: Sendable {
     public let id: Int
     public let fields: [String: String]
 
-    /// The note may have changed since the popup opened. Check the current fields before uploading.
-    public func appendingScreenshot(to names: Set<String>, store: () throws -> String) throws -> [String: String] {
-        let targets = fields.filter { names.contains($0.key) }
-        guard !targets.isEmpty, targets.count == names.count else {
+    /// The values of the {screenshot} fields `names`. Throws when the note lacks one, as after a change of note type.
+    public func screenshotValues(_ names: Set<String>) throws -> [String: String] {
+        let values = fields.filter { names.contains($0.key) }
+        guard !values.isEmpty, values.count == names.count else {
             throw AnkiConnectError("Check the {screenshot} fields in Anki Settings.")
         }
-        let image = AnkiMarkers.screenshotHTML(try store())
-        return targets.mapValues { $0.contains(image) ? $0 : $0 + image }
+        return values
     }
 }
 
@@ -185,9 +184,13 @@ public struct AnkiConnect: Sendable {
         }
     }
 
-    /// Prefer the note just added. Otherwise use the first duplicate, as Yomitan's overwrite does.
-    public func existingNote(id: Int? = nil, matching query: String) throws -> AnkiNoteInfo {
-        guard let id = try id ?? findNotes(query).first else { throw AnkiConnectError("The note is no longer in Anki") }
+    /// The first note in Anki that `note` duplicates, as Yomitan's overwrite picks it.
+    public func duplicateNote(of note: AnkiNote) throws -> AnkiNoteInfo {
+        guard let id = try findNotes(note.duplicateQuery).first else { throw AnkiConnectError("The note is no longer in Anki") }
+        return try noteInfo(id: id)
+    }
+
+    public func noteInfo(id: Int) throws -> AnkiNoteInfo {
         guard let info = try call("notesInfo", ["notes": [id]], as: [[String: Any]].self).first,
               let fields = info["fields"] as? [String: [String: Any]]
         else { throw AnkiConnectError("AnkiConnect sent an unexpected result for notesInfo") }

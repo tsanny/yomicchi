@@ -177,7 +177,8 @@ public enum ScreenshotState: Sendable, Equatable {
 public enum Renderer {
     public static func html(_ result: LookupResult) -> String { resultPage(result) }
     /// With `anki`, each entry gets a ＋ (yomicchi://anki/write?entry=N), ✓ (yomicchi://anki/view?entry=N),
-    /// spinner or error button. nil shows no buttons. Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
+    /// spinner or error button. Beside ✓ is the camera (yomicchi://anki/screenshot?entry=N). nil shows no buttons.
+    /// Every entry has 🔊 (yomicchi://audio?entry=N), or 🔇 when it is in `noAudio`.
     public static func html(_ result: LookupResult, anki: [AnkiButtonState]?, noAudio: Set<Int> = []) -> String {
         resultPage(result, anki: anki, noAudio: noAudio)
     }

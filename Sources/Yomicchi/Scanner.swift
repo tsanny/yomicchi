@@ -124,12 +124,8 @@ final class Scanner {
             case .screen(let p): (await content(at: p, pausedApps: pausedApps), popup)
             case .page(let host, let p): (await host.scanPage(at: p), host.childForShowing())
             }
-            guard !popup.takingScreenshot else {
-                state = .idle
-                return
-            }
             // A key typed since the press (Shift for a capital) means the modifier was for typing: show nothing.
-            if lastKeyDown <= pressedAt, let destination {
+            if lastKeyDown <= pressedAt, !popup.takingScreenshot, let destination {
                 destination.show(content)
                 if content != nil { shown = (destination, ProcessInfo.processInfo.systemUptime) }
             }
