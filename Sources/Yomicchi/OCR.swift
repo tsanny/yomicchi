@@ -123,7 +123,7 @@ func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine
     }
 }
 
-/// Vertical Japanese columns. It also reads horizontal text, so it runs only when the horizontal pass reads none.
+/// Vertical Japanese columns. It also reads horizontal text, so it runs only when the horizontal pass has no hit.
 func recognizeVertical(_ image: CGImage, _ r: CGRect, at p: CGPoint?) async throws -> [OCRLine] {
     let column = p.map { columnArea(at: $0, in: image, r) } ?? r
     guard let image = image.cropping(to: column, of: r) else { return [] }
@@ -186,12 +186,10 @@ func hitTest(_ lines: [OCRLine], at p: CGPoint) -> ScanHit? {
     return best?.hit
 }
 
-/// Stops at the first attempt that reads any text, hit or not.
-/// Horizontal text with no hit means the pointer is in a gap, and the vertical pass would find nothing there.
+/// Stops at the first attempt with a character at the pointer, so horizontal text beside a column does not hide it.
 /// `bounds` is the display (or image) that holds `p`. `capture` returns the pixels of a CG global rect.
-/// The passes do not run at the same time: that made horizontal text 14 to 22% slower.
+/// The passes do not run at the same time: that made large horizontal text 17 to 27% slower.
 /// Large text gets one more read of each pass, in a grown area but from the same capture.
-// ponytail: a horizontal caption next to vertical text (manga) hides the vertical text. Fall through when no line is near `p` if that bites.
 func scan(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes(),
           capture: (CGRect) async throws -> CGImage,
           recognize: (ScanAttempt, CGImage, CGRect) async throws -> [OCRLine]) async throws -> ScanHit? {
@@ -204,10 +202,8 @@ func scan(at p: CGPoint, within bounds: CGRect, sizes: CropSizes = CropSizes(),
         if let grown = attempt.grown(region, for: lines, within: area),
            let image = captured.cropping(to: grown, of: area) {
             lines = try await recognize(attempt, image, grown)
-            // Large text with nothing at `p` is junk from text in the other direction.
-            if hitTest(lines, at: p) == nil { continue }
         }
-        if !lines.isEmpty { return hitTest(lines, at: p) }
+        if let hit = hitTest(lines, at: p) { return hit }
     }
     return nil
 }

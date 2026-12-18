@@ -263,6 +263,26 @@ private func selfTest() {
     print("selftest ok")
 }
 
+/// A scan reads the column when the strip has no character at the pointer. Fake passes, so no OCR runs.
+private func scanSelfTest() async {
+    let bounds = CGRect(x: 0, y: 0, width: 2000, height: 2000), p = CGPoint(x: 1000, y: 1000)
+    let blank = CGContext(data: nil, width: 800, height: 700, bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!.makeImage()!
+    func line(_ text: String, x: CGFloat) -> OCRLine {
+        OCRLine(text: text, charRects: [CGRect(x: x, y: 990, width: 20, height: 20)])
+    }
+    func run(_ h: OCRLine, _ v: OCRLine) async -> String? {
+        let hit = try? await scan(at: p, within: bounds, capture: { _ in blank }) { a, _, _ in
+            a == .horizontal ? [h] : [v]
+        }
+        return hit?.line.text
+    }
+    let both = await run(line("横", x: 990), line("縦", x: 990))
+    let caption = await run(line("横", x: 1100), line("縦", x: 990))
+    let none = await run(line("横", x: 1100), line("縦", x: 1100))
+    precondition(both == "横" && caption == "縦" && none == nil)
+}
+
 switch CommandLine.arguments.dropFirst().first {
 case "--ocr":
     Task {
@@ -272,6 +292,12 @@ case "--ocr":
     dispatchMain()
 case "--selftest":
     selfTest()
+    Task {
+        await scanSelfTest()
+        print("scan selftest ok")
+        exit(0)
+    }
+    dispatchMain()
 case "--page-selftest":
     MainActor.assumeIsolated {
         NSApplication.shared.setActivationPolicy(.prohibited)

@@ -107,7 +107,7 @@ Point at Japanese text and press **Shift** by itself. A popup shows the dictiona
 
 Open **About Yomicchi** from the menu bar and turn on **Developer Mode**. Hold the scan key over text to see the
 area Yomicchi captures. The outline stops at the edge of the display. Yomicchi first reads a strip of that area for
-horizontal text. If the strip has no text, it reads the column under the pointer and the outline turns teal. For text
+horizontal text. With no character under the pointer, it reads the column there and the outline turns teal. For text
 more than half as large as the strip or the column, it reads a strip or column 4 characters across instead. When the
 scan ends, the outline shows its timings, a green box for each character that the OCR read, and a pink box for the
 character under the pointer. A second line shows the CPU and GPU that Yomicchi used during that scan, and its memory
@@ -138,7 +138,7 @@ Yomicchi must see the pixels under the pointer to read them, and macOS gives tha
   It scans again each time the pointer moves at least 3 points. Over a browser that has Yomitan, it captures nothing.
   When the key is up, Yomicchi captures nothing unless you click the camera button.
 - **What it captures.** By default, Yomicchi takes one 800 × 700 point image around the pointer for each scan. In it,
-  Yomicchi reads an 800 × 100 point strip for horizontal text. If the strip has no text, it reads a 240 × 700 point
+  Yomicchi reads an 800 × 100 point strip for horizontal text. If none is under the pointer, it reads a 240 × 700 point
   column for vertical text. For large text, it reads a larger part of the same image. It does not read the rest. You can
   [change these sizes](#inspect-a-scan) in Developer Mode. Each capture uses ScreenCaptureKit's
   `SCScreenshotManager.captureImage` for a single still image. It leaves out the pointer and Yomicchi's own windows.
@@ -270,7 +270,8 @@ Yomicchi uses no language model and no AI service. Apple's Vision framework read
 - Yomicchi reads text up to 550 points to the right of the pointer, or below it in vertical text. Of text larger than
   about 100 points, the lookup gets only the first few characters. You can [resize the areas in Developer
   Mode](#inspect-a-scan).
-- Vertical text takes longer. Yomicchi tries it only when the horizontal pass finds no text in the strip.
+- Vertical text takes longer. Yomicchi reads it only when the strip has no character under the pointer. Over empty
+  space next to horizontal text, a scan reads both and takes 120 to 150 ms longer.
 - The popup has a fixed size of 420 × 300 points.
 - Links in the popup that are not word lookups do not open.
 - After you click **＋** or **✓**, the popup page reloads and goes back to the top.
