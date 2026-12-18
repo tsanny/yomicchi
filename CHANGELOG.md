@@ -30,6 +30,8 @@ This file lists the notable changes in each release of Yomicchi. The format foll
   misread them, for example 待っていた as 待ってし.
 - Large text is read right more often. For text more than half as tall as the strip, or half as wide as the column,
   Yomicchi reads again in an area 4 characters across. Large vertical text no longer reads as junk horizontal text.
+- Vertical text next to a horizontal caption, as in manga, now gets a popup. Before, the caption kept Yomicchi from
+  reading the column. Now it reads the column whenever the strip has no character under the pointer.
 
 ## [0.3.0] - 2026-12-14
 
