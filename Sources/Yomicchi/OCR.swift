@@ -116,6 +116,7 @@ func recognizeHorizontal(_ image: CGImage, _ r: CGRect) async throws -> [OCRLine
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = .accurate
     req.recognitionLanguages = ["ja-JP"]
+    // Correction, in either pass, shifts the character boxes by one: right lookups fell from 486 to 444 of 578.
     req.usesLanguageCorrection = false
     try VNImageRequestHandler(cgImage: image).perform([req])
     return (req.results ?? []).compactMap { obs in
